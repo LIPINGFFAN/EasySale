@@ -1,0 +1,3383 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="clean">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>开单啦</title>
+
+    <link href="css/bootstrap.min.css" rel="stylesheet" asp-append-version="true">
+    <link rel="stylesheet" href="css/all.min.css" asp-append-version="true">
+
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+    <script src="/js/pwa.js"></script>
+
+    <!-- ★ 皮肤变量 + 通用组件 -->
+    <link rel="stylesheet" href="css/skin.css" asp-append-version="true">
+    <script src="js/bootstrap.bundle.min.js" asp-append-version="true"></script>
+    <script src="js/list-controller.js" asp-append-version="true"></script>
+    <script src="lib/jquery/dist/jquery.min.js" asp-append-version="true"></script>
+
+    <!-- ★ 主题初始化：在页面渲染前执行，避免颜色闪烁 -->
+    <script>
+        (function () {
+            try {
+                var theme = localStorage.getItem('app-theme') || 'clean';
+                document.documentElement.setAttribute('data-theme', theme);
+            } catch (e) { /* ignore */ }
+        })();
+    </script>
+
+
+    <!--<script>
+        // ★ 临时调试：把 JS 错误弹出来（问题解决后删掉）
+        window.onerror = function (msg, src, line, col) {
+            alert('【JS 错误】\n' + msg + '\n位置：line ' + line + ', col ' + col);
+            return false;
+        };
+        window.addEventListener('unhandledrejection', function (e) {
+            var r = e.reason;
+            alert('【Promise 未处理】\n' + ((r && r.message) || r));
+        });
+    </script>-->
+
+    <style>
+        /* 页面基础布局（保持原 Layout 结构，只把颜色改成 var） */
+        body {
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding-bottom: 80px;
+        }
+
+        .app-container {
+            max-width: 100%;
+            padding: 15px;
+        }
+
+        .section {
+            display: none;
+            animation: fadeIn 0.5s ease;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .active-section {
+            display: block;
+        }
+
+        /* 浮动提示框（保留原有的全局 showAlert 依赖） */
+        .floating-alert {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999;
+            max-width: 600px;
+            width: 90%;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            border-radius: 8px;
+            opacity: 0;
+            transition: opacity 0.3s ease-in-out;
+        }
+
+            .floating-alert.show {
+                opacity: 1;
+            }
+
+        /* 兼容旧页面的 btn-primary（跟随主题） */
+        .btn-primary {
+            background: linear-gradient(135deg, var(--skin-primary) 0%, var(--skin-primary-light) 100%);
+            border: none;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, var(--skin-mint) 0%, var(--skin-mint-light) 100%);
+            border: none;
+        }
+
+        .btn {
+            border-radius: 12px;
+            padding: 10px 12px;
+            font-weight: 600;
+            transition: all 0.22s ease;
+        }
+
+
+        /* ============================================================
+                   ★ 底部导航：图标点击反馈（仅图标，不改颜色）
+                   ============================================================ */
+
+        .btn-nav {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+            .btn-nav i {
+                display: inline-block; /* 若原来就是 block，这里跟着改成 block */
+                transform-origin: center;
+                transition: transform 0.15s ease;
+            }
+
+            /* ① 鼠标按下：瞬间缩小（移动端触摸不触发） */
+            .btn-nav.is-pressed i {
+                transform: scale(0.78);
+            }
+
+            /* ② 点击后保持：来回呼吸，直到新页面加载出来 */
+            .btn-nav.is-clicked i {
+                animation: navIconPulse 0.8s ease-in-out infinite;
+            }
+
+        @keyframes navIconPulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+
+            50% {
+                transform: scale(1.22);
+            }
+        }
+
+        /* ③ 当前页：图标微微上浮 */
+        .btn-nav.is-current i {
+            transform: translateY(-1.5px);
+        }
+    </style>
+</head>
+<body>
+    <script>
+        // 生成 GUID（开单页 / 订单页顶层代码会立即调用）
+        function generateGuid() {
+            return 'xxxxxxxxxxxx4xxxyxxxxxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+                var r = Math.random() * 16 | 0;
+                var v = c === 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+    </script>
+    <!-- 顶部标题 -->
+    <header class="app-header text-center">
+        <h1 id="headName" class="h3 mb-0">开单啦</h1>
+        <p id="headDesc" class="opacity-75">明天会更好</p>
+    </header>
+
+    <div class="app-container">
+        <style>
+            /* ==================================================================
+                               历史订单页 - 手账感视觉升级（迁移到 skin.css）
+                               作用域：#history-section 与 #orderDetailModal
+                               颜色全部走 var(--skin-*) ，切换主题自动跟随
+                               ================================================================== */
+
+            #history-section {
+                /* padding-bottom: 20px; */
+            }
+
+                /* =========================================================
+                               1. 文件操作条（大幅弱化）
+                               ========================================================= */
+                #history-section .tool-bar {
+                    display: flex;
+                    align-items: center;
+                    gap: 10px;
+                    padding: 10px 14px;
+                    background: linear-gradient(135deg, color-mix(in srgb, var(--skin-accent) 6%, #fff) 0%, color-mix(in srgb, var(--skin-primary) 6%, #fff) 100%);
+                    border-radius: var(--skin-radius-md);
+                    margin-bottom: 14px;
+                    font-size: 12.5px;
+                    color: var(--skin-ink-light);
+                    line-height: 1.4;
+                }
+
+                #history-section .tool-bar-icon {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 8px;
+                    background: rgba(255, 255, 255, 0.85);
+                    color: var(--skin-primary);
+                    font-size: 11px;
+                    flex-shrink: 0;
+                    box-shadow: 0 2px 6px color-mix(in srgb, var(--skin-primary) 10%, transparent);
+                }
+
+                #history-section .tool-bar-hint {
+                    flex: 1;
+                    min-width: 0;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                    white-space: nowrap;
+                    font-weight: 500;
+                }
+
+                #history-section .tool-actions {
+                    display: flex;
+                    gap: 6px;
+                    margin-left: auto;
+                    flex-shrink: 0;
+                }
+
+                #history-section .tool-icon-btn {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 30px;
+                    height: 30px;
+                    border: none;
+                    border-radius: 50%;
+                    background: rgba(255, 255, 255, 0.9);
+                    color: var(--skin-ink-light);
+                    font-size: 11px;
+                    cursor: pointer;
+                    box-shadow: 0 2px 6px color-mix(in srgb, var(--skin-primary) 10%, transparent);
+                    transition: all 0.22s ease;
+                    -webkit-tap-highlight-color: transparent;
+                    outline: none;
+                }
+
+                    #history-section .tool-icon-btn:hover {
+                        background: #ffffff;
+                        color: var(--skin-primary);
+                        transform: translateY(-1px);
+                        box-shadow: 0 4px 10px color-mix(in srgb, var(--skin-primary) 18%, transparent);
+                    }
+
+                    #history-section .tool-icon-btn:active {
+                        transform: scale(0.92);
+                    }
+
+                    #history-section .tool-icon-btn.tool-danger {
+                        color: var(--skin-danger);
+                    }
+
+                        #history-section .tool-icon-btn.tool-danger:hover {
+                            background: var(--skin-danger-soft);
+                            color: var(--skin-danger);
+                        }
+
+                /* =========================================================
+                               2. 主卡片
+                               ========================================================= */
+                #history-section .history-card {
+                    background: var(--skin-bg);
+                    border-radius: var(--skin-radius-xl);
+                    padding: 14px 14px 10px;
+                    box-shadow: var(--skin-shadow-md);
+                    margin-bottom: 16px;
+                    border: none;
+                }
+
+                    #history-section .history-card > .card-body {
+                        padding: 0;
+                    }
+
+                /* =========================================================
+                               3. Tab 导航（柔和胶囊滑块）
+                               ========================================================= */
+                #history-section .nav-tabs {
+                    display: flex;
+                    background: color-mix(in srgb, var(--skin-primary) 4%, #fff);
+                    border-radius: var(--skin-radius-md);
+                    padding: 4px;
+                    border-bottom: none;
+                    margin-bottom: 16px;
+                    gap: 0;
+                }
+
+                    #history-section .nav-tabs .nav-item {
+                        flex: 1;
+                        margin: 0;
+                    }
+
+                    #history-section .nav-tabs .nav-link {
+                        width: 100%;
+                        border: none !important;
+                        border-radius: var(--skin-radius-sm) !important;
+                        padding: 10px 8px;
+                        font-size: 13px;
+                        font-weight: 600;
+                        color: var(--skin-ink-light);
+                        background: transparent;
+                        transition: all 0.25s ease;
+                        text-align: center;
+                        white-space: nowrap;
+                        -webkit-tap-highlight-color: transparent;
+                        outline: none;
+                    }
+
+                        #history-section .nav-tabs .nav-link:hover {
+                            color: var(--skin-primary);
+                            background: rgba(255, 255, 255, 0.7);
+                            border: none !important;
+                        }
+
+                        #history-section .nav-tabs .nav-link.active {
+                            color: var(--skin-primary);
+                            background: #ffffff;
+                            box-shadow: 0 2px 10px color-mix(in srgb, var(--skin-primary) 15%, transparent);
+                        }
+
+                /* =========================================================
+                               4. 搜索框
+                               ========================================================= */
+                #history-section .order-search-wrap {
+                    position: relative;
+                    display: flex;
+                    align-items: center;
+                    background: color-mix(in srgb, var(--skin-primary) 4%, #fff);
+                    border: 1.5px solid transparent;
+                    border-radius: var(--skin-radius-md);
+                    padding: 0 6px 0 14px;
+                    transition: all 0.25s ease;
+                    margin-bottom: 14px;
+                }
+
+                    #history-section .order-search-wrap:focus-within {
+                        background: #fff;
+                        border-color: var(--skin-primary-light);
+                        box-shadow: 0 0 0 4px color-mix(in srgb, var(--skin-primary) 10%, transparent);
+                    }
+
+                #history-section .order-search-icon {
+                    color: var(--skin-primary);
+                    font-size: 13px;
+                    margin-right: 10px;
+                    flex-shrink: 0;
+                    opacity: 0.75;
+                }
+
+                #history-section .order-search-input {
+                    flex: 1;
+                    min-width: 0;
+                    border: none;
+                    background: transparent;
+                    padding: 13px 0;
+                    font-size: 14px;
+                    font-weight: 500;
+                    color: var(--skin-ink);
+                    outline: none;
+                }
+
+                    #history-section .order-search-input::placeholder {
+                        color: var(--skin-ink-mute);
+                        font-weight: 500;
+                    }
+
+                #history-section .order-search-btn {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 38px;
+                    height: 38px;
+                    border: none;
+                    border-radius: 11px;
+                    background: linear-gradient(135deg, var(--skin-primary), var(--skin-primary-light));
+                    color: #fff;
+                    font-size: 13px;
+                    cursor: pointer;
+                    transition: all 0.22s ease;
+                    -webkit-tap-highlight-color: transparent;
+                    outline: none;
+                    flex-shrink: 0;
+                    box-shadow: 0 4px 12px color-mix(in srgb, var(--skin-primary) 28%, transparent);
+                }
+
+                    #history-section .order-search-btn:active {
+                        transform: scale(0.94);
+                    }
+
+                /* =========================================================
+                               5. 订单卡片（重头戏）
+                               ========================================================= */
+                #history-section #orders-list,
+                #history-section #ship-orders-list {
+                    padding: 2px 0;
+                }
+
+                #history-section .order-item {
+                    position: relative;
+                    display: flex;
+                    justify-content: space-between;
+                    align-items: center;
+                    gap: 10px;
+                    padding: 16px 16px 16px 20px;
+                    background: linear-gradient(135deg, #ffffff 0%, var(--skin-bg-soft) 100%);
+                    border: none;
+                    border-radius: var(--skin-radius-lg);
+                    margin-bottom: 12px;
+                    transition: all 0.25s ease;
+                    box-shadow: var(--skin-shadow-sm);
+                    overflow: hidden;
+                }
+
+                    #history-section .order-item::before {
+                        content: '';
+                        position: absolute;
+                        left: 0;
+                        top: 18px;
+                        bottom: 18px;
+                        width: 3px;
+                        border-radius: 0 3px 3px 0;
+                        background: linear-gradient(180deg, var(--skin-primary-light) 0%, var(--skin-accent) 100%);
+                        transition: top 0.25s ease, bottom 0.25s ease;
+                    }
+
+                    #history-section .order-item:hover {
+                        transform: translateY(-2px);
+                        box-shadow: var(--skin-shadow-md);
+                    }
+
+                        #history-section .order-item:hover::before {
+                            top: 12px;
+                            bottom: 12px;
+                        }
+
+                    #history-section .order-item:active {
+                        transform: translateY(0);
+                    }
+
+                    #history-section .order-item > div:first-child {
+                        flex: 1;
+                        min-width: 0;
+                        display: flex;
+                        flex-direction: column;
+                        gap: 6px;
+                    }
+
+                    #history-section .order-item h6 {
+                        display: flex;
+                        flex-wrap: wrap;
+                        align-items: center;
+                        gap: 4px 6px;
+                        margin: 0 !important;
+                        white-space: normal !important;
+                        overflow: visible !important;
+                        text-overflow: clip !important;
+                        max-width: 100% !important;
+                        line-height: 1.5;
+                    }
+
+                        #history-section .order-item h6 > span:first-child {
+                            flex-basis: 100%;
+                            font-size: 14.5px;
+                            font-weight: 800 !important;
+                            color: var(--skin-ink);
+                            letter-spacing: 0.2px;
+                            margin-bottom: 2px;
+                        }
+
+                        #history-section .order-item h6 .item {
+                            display: inline-flex;
+                            align-items: center;
+                            padding: 3px 9px;
+                            background: var(--skin-primary-soft);
+                            color: var(--skin-primary) !important;
+                            border-radius: 8px;
+                            font-size: 11.5px !important;
+                            font-weight: 600 !important;
+                            letter-spacing: 0.1px;
+                            transition: all 0.2s ease;
+                        }
+
+                            #history-section .order-item h6 .item:hover {
+                                background: color-mix(in srgb, var(--skin-primary) 16%, transparent);
+                            }
+
+                        #history-section .order-item h6.variation-2 .item:not(:last-child)::after {
+                            content: none !important;
+                        }
+
+                    #history-section .order-item small {
+                        display: block;
+                        font-size: 11.5px;
+                        color: var(--skin-ink-mute);
+                        font-weight: 500;
+                        letter-spacing: 0.2px;
+                    }
+
+                    #history-section .order-item .mt-1 {
+                        display: flex;
+                        flex-wrap: wrap;
+                        align-items: center;
+                        gap: 6px;
+                        margin-top: 2px !important;
+                    }
+
+                    #history-section .order-item .badge {
+                        display: inline-flex;
+                        align-items: center;
+                        padding: 5px 10px;
+                        border-radius: 9px;
+                        font-size: 11.5px;
+                        font-weight: 700;
+                        letter-spacing: 0.2px;
+                        margin: 0;
+                        font-variant-numeric: tabular-nums;
+                        font-feature-settings: 'tnum';
+                    }
+
+                        #history-section .order-item .badge.bg-primary {
+                            color: var(--skin-primary) !important;
+                            background: var(--skin-primary-soft) !important;
+                            transition: all 0.2s ease;
+                        }
+
+                            #history-section .order-item .badge.bg-primary:hover {
+                                background: color-mix(in srgb, var(--skin-primary) 16%, transparent) !important;
+                            }
+
+                        #history-section .order-item .badge.bg-success {
+                            color: var(--skin-accent-deep) !important;
+                            background: var(--skin-accent-soft) !important;
+                        }
+
+                    #history-section .order-item .order-note-line {
+                        display: flex;
+                        align-items: center;
+                        gap: 5px;
+                        margin-top: 4px;
+                        font-size: 11.5px;
+                        font-weight: 500;
+                        color: var(--skin-ink-light);
+                        line-height: 1.4;
+                        overflow: hidden;
+                        min-width: 0;
+                    }
+
+                        #history-section .order-item .order-note-line i {
+                            font-size: 10px;
+                            color: var(--skin-primary);
+                            flex-shrink: 0;
+                            opacity: 0.85;
+                        }
+
+                        #history-section .order-item .order-note-line span {
+                            flex: 1;
+                            min-width: 0;
+                            white-space: nowrap;
+                            overflow: hidden;
+                            text-overflow: ellipsis;
+                        }
+
+                    #history-section .order-item > div:last-child {
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                        flex-shrink: 0;
+                    }
+
+                    #history-section .order-item .btn-outline-danger,
+                    #history-section .order-item .btn-outline-warning {
+                        display: inline-flex;
+                        align-items: center;
+                        justify-content: center;
+                        width: 32px;
+                        height: 32px;
+                        padding: 0;
+                        border: none;
+                        border-radius: 50%;
+                        background: transparent;
+                        transition: all 0.22s ease;
+                        -webkit-tap-highlight-color: transparent;
+                        outline: none;
+                        flex-shrink: 0;
+                        font-size: 12px;
+                    }
+
+                    #history-section .order-item .btn-outline-danger {
+                        color: color-mix(in srgb, var(--skin-danger) 50%, transparent);
+                    }
+
+                        #history-section .order-item .btn-outline-danger:hover {
+                            color: var(--skin-danger);
+                            background: var(--skin-danger-soft);
+                        }
+
+                    #history-section .order-item .btn-outline-warning {
+                        color: color-mix(in srgb, var(--skin-warning) 50%, transparent);
+                    }
+
+                        #history-section .order-item .btn-outline-warning:hover {
+                            color: color-mix(in srgb, var(--skin-warning) 75%, #000);
+                            background: var(--skin-warning-soft);
+                        }
+
+                        #history-section .order-item .btn-outline-danger:active,
+                        #history-section .order-item .btn-outline-warning:active {
+                            transform: scale(0.9);
+                        }
+
+                /* =========================================================
+                               6. 筛选导出 Tab
+                               ========================================================= */
+                #history-section #filter .form-label {
+                    font-size: 12.5px;
+                    font-weight: 600;
+                    color: var(--skin-ink-light);
+                    margin-bottom: 6px;
+                }
+
+                #history-section #filter .form-control,
+                #history-section #filter .form-select {
+                    border: 1.5px solid var(--skin-line);
+                    background: color-mix(in srgb, var(--skin-primary) 3%, #fff);
+                    border-radius: var(--skin-radius-md);
+                    padding: 11px 12px;
+                    font-size: 13.5px;
+                    color: var(--skin-ink);
+                    transition: all 0.2s ease;
+                    outline: none;
+                    box-shadow: none;
+                }
+
+                    #history-section #filter .form-control:focus,
+                    #history-section #filter .form-select:focus {
+                        border-color: var(--skin-primary-light);
+                        background: #fff;
+                        box-shadow: 0 0 0 4px color-mix(in srgb, var(--skin-primary) 10%, transparent);
+                    }
+
+                #history-section #filter .btn {
+                    display: inline-flex;
+                    align-items: center;
+                    justify-content: center;
+                    gap: 8px;
+                    border: none;
+                    border-radius: var(--skin-radius-md);
+                    padding: 13px 12px;
+                    font-size: 14px;
+                    font-weight: 700;
+                    transition: all 0.22s ease;
+                    -webkit-tap-highlight-color: transparent;
+                    outline: none;
+                }
+
+                    #history-section #filter .btn:active {
+                        transform: scale(0.98);
+                    }
+
+                #history-section #filter .btn-primary {
+                    color: #fff;
+                    background: linear-gradient(135deg, var(--skin-primary), var(--skin-primary-light));
+                    box-shadow: 0 6px 18px color-mix(in srgb, var(--skin-primary) 28%, transparent);
+                }
+
+                    #history-section #filter .btn-primary:hover {
+                        box-shadow: 0 8px 22px color-mix(in srgb, var(--skin-primary) 38%, transparent);
+                        transform: translateY(-1px);
+                    }
+
+                #history-section #filter .btn-success {
+                    color: #fff;
+                    background: linear-gradient(135deg, var(--skin-mint), var(--skin-mint-light));
+                    box-shadow: 0 6px 18px color-mix(in srgb, var(--skin-mint) 28%, transparent);
+                }
+
+                    #history-section #filter .btn-success:hover {
+                        box-shadow: 0 8px 22px color-mix(in srgb, var(--skin-mint) 38%, transparent);
+                        transform: translateY(-1px);
+                    }
+
+                #history-section #filter-results {
+                    margin-top: 16px;
+                    padding-top: 16px;
+                    border-top: 1px dashed var(--skin-line);
+                }
+
+                    #history-section #filter-results .fa-search {
+                        color: var(--skin-primary-light);
+                    }
+
+                    #history-section #filter-results p {
+                        font-size: 13px;
+                        color: var(--skin-ink-mute);
+                    }
+
+                    #history-section #filter-results .filter-summary {
+                        display: flex;
+                        align-items: center;
+                        justify-content: space-between;
+                        gap: 10px;
+                        padding: 10px 14px;
+                        background: color-mix(in srgb, var(--skin-primary) 5%, #fff);
+                        border-radius: var(--skin-radius-md);
+                        margin-bottom: 14px;
+                        font-size: 12.5px;
+                        color: var(--skin-ink-light);
+                        line-height: 1.5;
+                        flex-wrap: wrap;
+                    }
+
+                        #history-section #filter-results .filter-summary .filter-total {
+                            font-weight: 600;
+                        }
+
+                            #history-section #filter-results .filter-summary .filter-total b {
+                                color: var(--skin-primary);
+                                font-weight: 800;
+                                font-size: 14px;
+                            }
+
+                /* =========================================================
+                               7. 空态与加载态
+                               ========================================================= */
+                #history-section #orders-list > .text-center,
+                #history-section #ship-orders-list > .text-center {
+                    padding: 46px 20px !important;
+                }
+
+                    #history-section #orders-list > .text-center i,
+                    #history-section #ship-orders-list > .text-center i {
+                        color: var(--skin-primary-light) !important;
+                        opacity: 0.75;
+                    }
+
+                #history-section .text-muted {
+                    color: var(--skin-ink-mute) !important;
+                    font-size: 13px;
+                    font-weight: 500;
+                }
+
+            /* =========================================================
+                           8. 订单详情弹窗
+                           ========================================================= */
+            #orderDetailModal .modal-dialog {
+                margin: 1rem;
+            }
+
+            #orderDetailModal .modal-content {
+                border: none;
+                border-radius: var(--skin-radius-xl);
+                overflow: hidden;
+                box-shadow: 0 20px 60px color-mix(in srgb, var(--skin-ink) 20%, transparent);
+            }
+
+            #orderDetailModal .modal-header {
+                background: linear-gradient(135deg, var(--skin-primary) 0%, var(--skin-primary-light) 100%);
+                color: #fff;
+                border-bottom: none;
+                padding: 16px 20px;
+                position: relative;
+                overflow: hidden;
+            }
+
+                #orderDetailModal .modal-header::after {
+                    content: '';
+                    position: absolute;
+                    right: -30px;
+                    top: -30px;
+                    width: 120px;
+                    height: 120px;
+                    border-radius: 50%;
+                    background: rgba(255, 255, 255, 0.10);
+                    pointer-events: none;
+                }
+
+            #orderDetailModal .modal-title {
+                position: relative;
+                z-index: 1;
+                display: flex;
+                align-items: center;
+                font-size: 16px;
+                font-weight: 700;
+                color: #fff;
+                letter-spacing: 0.3px;
+            }
+
+                #orderDetailModal .modal-title i {
+                    font-size: 14px;
+                    margin-right: 8px;
+                    opacity: 0.9;
+                }
+
+            #orderDetailModal .btn-close {
+                position: relative;
+                z-index: 1;
+                opacity: 0.85;
+                transition: opacity 0.2s ease;
+            }
+
+                #orderDetailModal .btn-close:hover {
+                    opacity: 1;
+                }
+
+            #orderDetailModal .modal-body {
+                padding: 18px 20px;
+                background: var(--skin-bg-soft);
+            }
+
+            #orderDetailModal .modal-footer {
+                padding: 14px 20px;
+                border-top: 1px solid var(--skin-line);
+                background: color-mix(in srgb, var(--skin-primary) 3%, #fff);
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+            #orderDetailModal .row.mb-4 {
+                margin: 0 0 12px !important;
+                padding: 12px 14px;
+                background: #ffffff;
+                border-radius: var(--skin-radius-md);
+                box-shadow: 0 2px 10px color-mix(in srgb, var(--skin-primary) 6%, transparent);
+            }
+
+                #orderDetailModal .row.mb-4:last-of-type {
+                    margin-bottom: 16px !important;
+                }
+
+                #orderDetailModal .row.mb-4 .col-md-6,
+                #orderDetailModal .row.mb-4 .col-md-12 {
+                    display: flex;
+                    align-items: baseline;
+                    gap: 6px;
+                    padding: 4px 0;
+                    font-size: 13px;
+                }
+
+                #orderDetailModal .row.mb-4 strong {
+                    color: var(--skin-ink-mute);
+                    font-weight: 600;
+                    flex-shrink: 0;
+                }
+
+                #orderDetailModal .row.mb-4 span {
+                    color: var(--skin-ink);
+                    font-weight: 600;
+                    word-break: break-all;
+                }
+
+            #orderDetailModal .table-responsive {
+                border-radius: var(--skin-radius-md);
+                border: 1px solid var(--skin-line);
+                overflow-x: auto;
+                overflow-y: auto;
+                max-height: 45vh;
+                -webkit-overflow-scrolling: touch;
+                background: #fff;
+            }
+
+            #orderDetailModal .table thead th {
+                position: sticky;
+                top: 0;
+                z-index: 2;
+            }
+
+            #orderDetailModal .table {
+                margin-bottom: 0;
+                font-size: 13px;
+                table-layout: auto;
+                width: 100%;
+            }
+
+                #orderDetailModal .table thead th {
+                    background: color-mix(in srgb, var(--skin-primary) 4%, #fff);
+                    color: var(--skin-ink-light);
+                    font-size: 12px;
+                    font-weight: 700;
+                    padding: 12px 8px;
+                    border-bottom: 1px solid var(--skin-line);
+                    white-space: nowrap;
+                    vertical-align: middle;
+                }
+
+                #orderDetailModal .table tbody td {
+                    padding: 12px 8px;
+                    border-bottom: 1px solid var(--skin-line);
+                    color: var(--skin-ink);
+                    vertical-align: middle;
+                    word-break: break-word;
+                }
+
+                #orderDetailModal .table tbody tr:last-child td {
+                    border-bottom: none;
+                }
+
+                #orderDetailModal .table.table-striped tbody tr:nth-child(odd) {
+                    background: #ffffff;
+                }
+
+                #orderDetailModal .table.table-striped tbody tr:nth-child(even) {
+                    background: var(--skin-bg-soft);
+                }
+
+                #orderDetailModal .table tbody tr:hover {
+                    background: color-mix(in srgb, var(--skin-primary) 6%, #fff);
+                }
+
+            #orderDetailModal .detail-rank-cell {
+                width: 30px;
+                min-width: 30px;
+                padding-left: 6px !important;
+                padding-right: 6px !important;
+                text-align: center;
+            }
+
+            #orderDetailModal .detail-rank {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 18px;
+                height: 18px;
+                border-radius: 50%;
+                background: var(--skin-primary-soft);
+                color: var(--skin-primary);
+                font-size: 10px;
+                font-weight: 700;
+                font-variant-numeric: tabular-nums;
+            }
+
+            #orderDetailModal .table tbody td:nth-child(2) {
+                white-space: normal;
+                word-break: break-all;
+                overflow-wrap: anywhere;
+                font-family: ui-monospace, Menlo, Monaco, Consolas, monospace;
+                font-size: 12px;
+            }
+
+            #orderDetailModal .table tbody td:nth-child(3) {
+                white-space: normal;
+                word-break: break-all;
+                overflow-wrap: anywhere;
+            }
+
+            #orderDetailModal .table tbody td:nth-child(4),
+            #orderDetailModal .table tbody td:nth-child(5),
+            #orderDetailModal .table tbody td:nth-child(6),
+            #orderDetailModal .table thead th:nth-child(4),
+            #orderDetailModal .table thead th:nth-child(5),
+            #orderDetailModal .table thead th:nth-child(6) {
+                white-space: nowrap;
+                text-align: right;
+            }
+
+            #orderDetailModal .detail-summary-cell {
+                background: linear-gradient(135deg, var(--skin-bg-soft) 0%, color-mix(in srgb, var(--skin-primary) 6%, #fff) 100%);
+                padding: 14px 16px !important;
+                border-top: 1px solid var(--skin-line);
+                border-bottom: none !important;
+            }
+
+            #orderDetailModal .detail-summary-inner {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                gap: 10px;
+                flex-wrap: nowrap;
+                min-width: 0;
+            }
+
+            #orderDetailModal .detail-summary-count {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--skin-ink-light);
+                white-space: nowrap;
+            }
+
+                #orderDetailModal .detail-summary-count i {
+                    color: var(--skin-primary);
+                    font-size: 12px;
+                }
+
+                #orderDetailModal .detail-summary-count b {
+                    color: var(--skin-primary);
+                    font-weight: 800;
+                    font-size: 15px;
+                    font-variant-numeric: tabular-nums;
+                }
+
+            #orderDetailModal .detail-summary-total {
+                display: inline-flex;
+                align-items: baseline;
+                gap: 4px;
+                font-size: 13px;
+                font-weight: 600;
+                color: var(--skin-ink-light);
+                white-space: nowrap;
+            }
+
+                #orderDetailModal .detail-summary-total b {
+                    color: var(--skin-accent-deep);
+                    font-weight: 800;
+                    font-size: 17px;
+                    letter-spacing: -0.3px;
+                    font-variant-numeric: tabular-nums;
+                }
+
+            #orderDetailModal #queueBox {
+                display: none;
+            }
+
+            #orderDetailModal .modal-footer .btn {
+                border: none;
+                border-radius: 12px;
+                padding: 10px 20px;
+                font-size: 13px;
+                font-weight: 700;
+                transition: all 0.22s ease;
+                -webkit-tap-highlight-color: transparent;
+                outline: none;
+                min-height: 42px;
+            }
+
+            #orderDetailModal .modal-footer .btn-secondary {
+                background: color-mix(in srgb, var(--skin-primary) 8%, #fff);
+                color: var(--skin-ink-light);
+            }
+
+                #orderDetailModal .modal-footer .btn-secondary:hover {
+                    background: color-mix(in srgb, var(--skin-primary) 14%, #fff);
+                    color: var(--skin-ink);
+                }
+
+            #orderDetailModal .modal-footer .btn-primary {
+                background: linear-gradient(135deg, var(--skin-primary), var(--skin-primary-light));
+                color: #fff;
+                box-shadow: 0 4px 14px color-mix(in srgb, var(--skin-primary) 28%, transparent);
+            }
+
+                #orderDetailModal .modal-footer .btn-primary:hover {
+                    box-shadow: 0 6px 18px color-mix(in srgb, var(--skin-primary) 38%, transparent);
+                    transform: translateY(-1px);
+                }
+
+            /* =========================================================
+                   ★ 全屏 loading 遮罩（导出时显示）
+                   ========================================================= */
+            .filter-loading-mask {
+                position: fixed;
+                inset: 0;
+                background: rgba(45, 52, 54, 0.55);
+                backdrop-filter: blur(3px);
+                z-index: 9998;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                opacity: 0;
+                visibility: hidden;
+                transition: opacity 0.25s ease, visibility 0.25s ease;
+            }
+
+                .filter-loading-mask.show {
+                    opacity: 1;
+                    visibility: visible;
+                }
+
+                .filter-loading-mask .loading-box {
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    gap: 14px;
+                    padding: 28px 34px;
+                    background: #ffffff;
+                    border-radius: 20px;
+                    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+                    min-width: 200px;
+                }
+
+                .filter-loading-mask .loading-spinner {
+                    width: 36px;
+                    height: 36px;
+                    border-radius: 50%;
+                    border: 3px solid color-mix(in srgb, var(--skin-primary) 20%, transparent);
+                    border-top-color: var(--skin-primary);
+                    animation: filterSpin 0.9s linear infinite;
+                }
+
+                .filter-loading-mask .loading-text {
+                    font-size: 14px;
+                    font-weight: 700;
+                    color: var(--skin-ink);
+                    letter-spacing: 0.3px;
+                }
+
+            @keyframes filterSpin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            /* =========================================================
+                   ★ 导入预览弹窗
+                   ========================================================= */
+            #importPreviewModal .modal-dialog {
+                margin: 1rem;
+                max-width: 100%;
+            }
+
+            #importPreviewModal .modal-content {
+                border: none;
+                border-radius: var(--skin-radius-xl);
+                overflow: hidden;
+                box-shadow: 0 20px 60px color-mix(in srgb, var(--skin-ink) 20%, transparent);
+            }
+
+            #importPreviewModal .modal-header {
+                background: linear-gradient(135deg, var(--skin-primary) 0%, var(--skin-primary-light) 100%);
+                color: #fff;
+                border-bottom: none;
+                padding: 16px 20px;
+            }
+
+            #importPreviewModal .modal-title {
+                font-size: 16px;
+                font-weight: 700;
+                color: #fff;
+                letter-spacing: 0.3px;
+                display: flex;
+                align-items: center;
+            }
+
+                #importPreviewModal .modal-title i {
+                    margin-right: 8px;
+                    font-size: 14px;
+                    opacity: 0.9;
+                }
+
+            #importPreviewModal .btn-close {
+                opacity: 0.85;
+            }
+
+                #importPreviewModal .btn-close:hover {
+                    opacity: 1;
+                }
+
+            #importPreviewModal .modal-body {
+                padding: 16px 20px;
+                background: var(--skin-bg-soft);
+            }
+
+            #importPreviewModal .import-summary {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin-bottom: 12px;
+                font-size: 12px;
+            }
+
+            #importPreviewModal .summary-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                padding: 5px 12px;
+                border-radius: 10px;
+                font-weight: 700;
+                letter-spacing: 0.2px;
+            }
+
+                #importPreviewModal .summary-chip.chip-all {
+                    background: color-mix(in srgb, var(--skin-primary) 8%, #fff);
+                    color: var(--skin-ink);
+                }
+
+                #importPreviewModal .summary-chip.chip-new {
+                    background: var(--skin-mint-soft);
+                    color: var(--skin-mint);
+                }
+
+                #importPreviewModal .summary-chip.chip-update {
+                    background: var(--skin-warning-soft);
+                    color: color-mix(in srgb, var(--skin-warning) 75%, #000);
+                }
+
+                #importPreviewModal .summary-chip.chip-skip {
+                    background: var(--skin-danger-soft);
+                    color: var(--skin-danger);
+                }
+
+            #importPreviewModal .status-badge {
+                display: inline-flex;
+                align-items: center;
+                padding: 3px 9px;
+                border-radius: 8px;
+                font-size: 11px;
+                font-weight: 700;
+            }
+
+                #importPreviewModal .status-badge.status-new {
+                    background: var(--skin-mint-soft);
+                    color: var(--skin-mint);
+                }
+
+                #importPreviewModal .status-badge.status-update {
+                    background: var(--skin-warning-soft);
+                    color: color-mix(in srgb, var(--skin-warning) 75%, #000);
+                }
+
+                #importPreviewModal .status-badge.status-skip {
+                    background: var(--skin-danger-soft);
+                    color: var(--skin-danger);
+                }
+
+            #importPreviewModal .import-hint {
+                margin-top: 10px;
+                font-size: 12px;
+                color: var(--skin-ink-mute);
+            }
+
+            #importPreviewModal .modal-footer {
+                padding: 14px 20px;
+                border-top: 1px solid var(--skin-line);
+                background: color-mix(in srgb, var(--skin-primary) 3%, #fff);
+                gap: 8px;
+                flex-wrap: wrap;
+            }
+
+                #importPreviewModal .modal-footer .btn {
+                    border: none;
+                    border-radius: 12px;
+                    padding: 10px 20px;
+                    font-size: 13px;
+                    font-weight: 700;
+                    min-height: 42px;
+                }
+
+                #importPreviewModal .modal-footer .btn-secondary {
+                    background: color-mix(in srgb, var(--skin-primary) 8%, #fff);
+                    color: var(--skin-ink-light);
+                }
+
+                #importPreviewModal .modal-footer .btn-primary {
+                    background: linear-gradient(135deg, var(--skin-primary), var(--skin-primary-light));
+                    color: #fff;
+                    box-shadow: 0 4px 14px color-mix(in srgb, var(--skin-primary) 28%, transparent);
+                }
+
+                    #importPreviewModal .modal-footer .btn-primary:disabled {
+                        opacity: 0.55;
+                        cursor: not-allowed;
+                        box-shadow: none;
+                    }
+
+            /* =========================================================
+                           9. 响应式
+                           ========================================================= */
+            @media (min-width: 768px) {
+                #orderDetailModal .modal-dialog {
+                    max-width: 720px;
+                    margin: 1.75rem auto;
+                }
+
+                #importPreviewModal .modal-dialog {
+                    max-width: 1000px;
+                    margin: 1.75rem auto;
+                }
+            }
+
+            @media (max-width: 400px) {
+                #history-section .nav-tabs .nav-link {
+                    font-size: 12px;
+                    padding: 9px 4px;
+                }
+
+                #history-section .order-item {
+                    padding: 14px 12px 14px 18px;
+                }
+
+                    #history-section .order-item h6 > span:first-child {
+                        font-size: 13.5px;
+                    }
+
+                #history-section .tool-bar-hint {
+                    font-size: 12px;
+                }
+
+                #orderDetailModal .table {
+                    font-size: 12px;
+                }
+
+                    #orderDetailModal .table thead th,
+                    #orderDetailModal .table tbody td {
+                        padding: 10px 6px;
+                    }
+
+                #orderDetailModal .detail-summary-inner {
+                    gap: 8px;
+                }
+
+                #orderDetailModal .detail-summary-count,
+                #orderDetailModal .detail-summary-total {
+                    font-size: 12px;
+                }
+
+                    #orderDetailModal .detail-summary-count b {
+                        font-size: 14px;
+                    }
+
+                    #orderDetailModal .detail-summary-total b {
+                        font-size: 15px;
+                    }
+
+                #orderDetailModal .table-responsive {
+                    max-height: 40vh;
+                }
+            }
+        </style>
+
+
+        <!-- ==================================================================
+         历史订单部分
+         ================================================================== -->
+        <div id="history-section" class="section active-section">
+
+            <!-- 1. 文件操作条（弱化版） -->
+            <div class="tool-bar">
+                <span class="tool-bar-icon"><i class="fas fa-cloud"></i></span>
+                <span class="tool-bar-hint">支持导出 / 导入订单数据</span>
+                <div class="tool-actions">
+                    <button class="tool-icon-btn" id="export-orders" title="导出订单">
+                        <i class="fas fa-download"></i>
+                    </button>
+                    <button class="tool-icon-btn" id="import-orders" title="导入订单">
+                        <i class="fas fa-upload"></i>
+                    </button>
+                    <button class="tool-icon-btn tool-danger" id="clear-orders" title="全部清空">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. 主卡片 -->
+            <div class="history-card">
+                <div class="card-body">
+                    <ul class="nav nav-tabs" id="historyTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="list-tab" data-bs-toggle="tab" data-bs-target="#list" type="button" role="tab">销售订单</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="ship-list-tab" data-bs-toggle="tab" data-bs-target="#shipList" type="button" role="tab">暂存订单</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="filter-tab" data-bs-toggle="tab" data-bs-target="#filter" type="button" role="tab">筛选导出</button>
+                        </li>
+                    </ul>
+
+                    <div class="tab-content" id="historyTabsContent">
+                        <div class="tab-pane fade show active" id="list" role="tabpanel">
+
+                            <div class="order-search-wrap">
+                                <i class="fas fa-search order-search-icon"></i>
+                                <input type="text" id="order-search" class="order-search-input" placeholder="搜索订单...">
+                                <button class="order-search-btn" type="button" id="order-search-btn">
+                                    <i class="fas fa-arrow-right"></i>
+                                </button>
+                            </div>
+
+                            <div id="orders-list">
+                                <div class="text-center py-4">
+                                    <div class="spinner"></div>
+                                    <p class="mt-2">加载中...</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tab-pane fade" id="shipList" role="tabpanel">
+                            <div id="ship-orders-list">
+                                <div class="text-center py-4">
+                                    <div class="spinner"></div>
+                                    <p class="mt-2">加载中...</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="tab-pane fade" id="filter" role="tabpanel">
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label for="history-date-from" class="form-label">开始日期</label>
+                                    <input type="date" id="history-date-from" class="form-control">
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="history-date-to" class="form-label">结束日期</label>
+                                    <input type="date" id="history-date-to" class="form-control">
+                                </div>
+                            </div>
+
+                            <div class="row mb-3">
+                                <div class="col-md-6">
+                                    <label for="history-customer" class="form-label">市集</label>
+                                    <select class="form-select" id="history-customer">
+                                        <option value="">全部市集</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="history-product" class="form-label">商品名称</label>
+                                    <input type="text" id="history-product" class="form-control" placeholder="输入商品名称">
+                                </div>
+                            </div>
+
+                            <div class="d-grid gap-2 mb-3">
+                                <button class="btn btn-primary" id="filter-history">
+                                    <i class="fas fa-filter"></i>
+                                    <span>筛选订单</span>
+                                </button>
+                                <button class="btn btn-success" id="export-btn">
+                                    <i class="fas fa-file-excel"></i>
+                                    <span>导出 Excel</span>
+                                </button>
+                            </div>
+
+                            <div id="filter-results" class="mt-4">
+                                <div class="text-center py-4">
+                                    <i class="fas fa-search fa-2x mb-3"></i>
+                                    <p class="text-muted">筛选结果将显示在这里</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ==================================================================
+         订单详情模态框
+         ================================================================== -->
+        <div class="modal fade" id="orderDetailModal" tabindex="-1">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">
+                            <i class="fas fa-receipt"></i>
+                            <span>订单详情</span>
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row mb-4">
+                            <div class="col-md-6">
+                                <strong>订单号:</strong> <span id="detail-order-id"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <strong>日期:</strong> <span id="detail-order-date"></span>
+                            </div>
+                        </div>
+                        <div class="row mb-4">
+                            <div class="col-md-12">
+                                <strong>市集:</strong> <span id="detail-customer-name"></span>
+                            </div>
+                        </div>
+                        <div class="row mb-4" id="detail-note-row" style="display: none;">
+                            <div class="col-md-12">
+                                <strong>备注:</strong> <span id="detail-order-note"></span>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th class="detail-rank-cell">#</th>
+                                        <th>商品编号</th>
+                                        <th>商品名称</th>
+                                        <th>单价</th>
+                                        <th>数量</th>
+                                        <th>小计</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="detail-order-items"></tbody>
+                                <tfoot>
+                                    <tr>
+                                        <th colspan="6" class="detail-summary-cell">
+                                            <div class="detail-summary-inner">
+                                                <span class="detail-summary-count">
+                                                    <i class="fas fa-cube"></i>
+                                                    共 <b id="detail-order-count">0</b> 件
+                                                </span>
+                                                <span class="detail-summary-total">
+                                                    合计 <b id="detail-order-total">¥0.00</b>
+                                                </span>
+                                            </div>
+                                        </th>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <div id="queueBox" class="me-auto" style="display:none;">
+                            <button class="btn" id="startQueueBtn">▶播放</button>
+                            <button class="btn" id="pauseQueueBtn">⏸️暂停</button>
+                            <button class="btn" id="resumeQueueBtn">⏯继续</button>
+                            <button class="btn" style="display:none" id="stopQueueBtn">⏹️重置</button>
+                        </div>
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">关闭</button>
+                        <button type="button" style="display:none" class="btn btn-primary" id="edit-detail-order">编辑订单</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ==================================================================
+         导入预览弹窗
+         ================================================================== -->
+        <div class="modal fade" id="importPreviewModal" tabindex="-1">
+            <div class="modal-dialog modal-lg">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">
+                            <i class="fas fa-file-import"></i>
+                            <span>导入预览</span>
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="import-summary" id="importPreviewSummary">
+                            <span class="summary-chip chip-all">合计 <b id="impChipAll">0</b> 条</span>
+                            <span class="summary-chip chip-new">新增 <b id="impChipNew">0</b> 条</span>
+                            <span class="summary-chip chip-update">更新 <b id="impChipUpdate">0</b> 条</span>
+                            <span class="summary-chip chip-skip">跳过 <b id="impChipSkip">0</b> 条</span>
+                        </div>
+
+                        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                            <table class="table table-sm table-hover" style="font-size: 12.5px;">
+                                <thead style="position: sticky; top: 0; background: color-mix(in srgb, var(--skin-primary) 5%, #fff); z-index: 1;">
+                                    <tr>
+                                        <th style="width:70px;">状态</th>
+                                        <th>订单ID</th>
+                                        <th>日期</th>
+                                        <th>市集</th>
+                                        <th>商品数</th>
+                                        <th>件数</th>
+                                        <th>金额</th>
+                                        <th>备注</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="importPreviewBody"></tbody>
+                            </table>
+                        </div>
+                        <div class="import-hint" id="importPreviewHint"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                        <button type="button" class="btn btn-primary" id="confirmImportOrdersBtn">
+                            <i class="fas fa-check me-1"></i>确认导入
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ==================================================================
+         导出 loading 遮罩
+         ================================================================== -->
+        <div class="filter-loading-mask" id="filterLoadingMask">
+            <div class="loading-box">
+                <div class="loading-spinner"></div>
+                <div class="loading-text" id="filterLoadingText">正在导出…</div>
+            </div>
+        </div>
+
+
+        <script src="js/xlsx.full.min.js" asp-append-version="true"></script>
+        <script>
+            /* ==================================================================
+               本地版订单页
+               数据源：localStorage['esale-orders']（数组）
+               - 删除订单：还原商品库存 + 市集金额
+               - 导出：完整订单数据（可重新导入）
+               - 导入：预览前 100 条，确认后全部导入
+               ================================================================== */
+
+            var pagerController = null;
+            var currentKeyword = '';
+
+            /* 导入状态 */
+            var importState = {
+                rows: [],
+                processing: false
+            };
+
+            /* 筛选结果缓存（用于导出） */
+            var filteredOrders = [];
+
+            /* ---------------- 1. 本地数据层 ---------------- */
+
+            let orders = [];
+            (function initOrders() {
+                try {
+                    var raw = localStorage.getItem('esale-orders');
+                    var parsed = raw ? JSON.parse(raw) : [];
+                    orders = Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    console.error('[esale-orders] 本地数据解析失败，已重置为空数组', e);
+                    orders = [];
+                }
+            })();
+
+            let shipOrders = [];
+            (function initShipOrders() {
+                try {
+                    var raw = localStorage.getItem('orange-ship-orders');
+                    var parsed = raw ? JSON.parse(raw) : [];
+                    shipOrders = Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    shipOrders = [];
+                }
+            })();
+
+            function saveOrders() {
+                try {
+                    localStorage.setItem('esale-orders', JSON.stringify(orders));
+                    return true;
+                } catch (e) {
+                    console.error('[esale-orders] 保存失败', e);
+                    return false;
+                }
+            }
+
+            function saveShipOrders() {
+                try {
+                    localStorage.setItem('orange-ship-orders', JSON.stringify(shipOrders));
+                    return true;
+                } catch (e) {
+                    console.error('[orange-ship-orders] 保存失败', e);
+                    return false;
+                }
+            }
+
+            function loadLocalProducts() {
+                try {
+                    var raw = localStorage.getItem('esale-products');
+                    var parsed = raw ? JSON.parse(raw) : [];
+                    return Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    console.warn('[esale-products] 读取失败', e);
+                    return [];
+                }
+            }
+
+            function saveLocalProducts(list) {
+                try {
+                    localStorage.setItem('esale-products', JSON.stringify(list));
+                    return true;
+                } catch (e) {
+                    console.error('[esale-products] 保存失败', e);
+                    return false;
+                }
+            }
+
+            function loadLocalMarkets() {
+                try {
+                    var raw = localStorage.getItem('esale-markets');
+                    var parsed = raw ? JSON.parse(raw) : [];
+                    return Array.isArray(parsed) ? parsed : [];
+                } catch (e) {
+                    console.warn('[esale-markets] 读取失败', e);
+                    return [];
+                }
+            }
+
+            function saveLocalMarkets(list) {
+                try {
+                    localStorage.setItem('esale-markets', JSON.stringify(list));
+                    return true;
+                } catch (e) {
+                    console.error('[esale-markets] 保存失败', e);
+                    return false;
+                }
+            }
+
+            /* ---------------- 2. 工具函数 ---------------- */
+
+            function escapeHtml(str) {
+                return String(str == null ? '' : str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            }
+
+            function formatDateTime(ts) {
+                if (!ts) return '';
+                var d = new Date(ts);
+                if (isNaN(d.getTime())) return '';
+                var p = function (n) { return String(n).padStart(2, '0'); };
+                return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+                    ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+            }
+
+            function parseDateToTs(str) {
+                if (!str) return null;
+                var normalized = String(str).replace(' ', 'T');
+                var ts = new Date(normalized).getTime();
+                if (isNaN(ts)) {
+                    var d = new Date(str);
+                    ts = isNaN(d.getTime()) ? null : d.getTime();
+                }
+                return ts;
+            }
+
+            function trimRow(row) {
+                var r = {};
+                Object.keys(row || {}).forEach(function (k) {
+                    var v = row[k];
+                    if (typeof v === 'string') v = v.trim();
+                    r[k] = v;
+                });
+                return r;
+            }
+
+            function toNum(v, def) {
+                var n = parseFloat(v);
+                return isNaN(n) ? (def || 0) : n;
+            }
+
+            function getLocalDateStr() {
+                var d = new Date();
+                var y = d.getFullYear();
+                var m = String(d.getMonth() + 1).padStart(2, '0');
+                var day = String(d.getDate()).padStart(2, '0');
+                return y + '-' + m + '-' + day;
+            }
+
+            /* ---------------- 3. 本地分页列表控制器 ---------------- */
+
+            function createLocalListController(options) {
+                var container = document.getElementById(options.container);
+                if (!container) return null;
+
+                var pageSize = options.pageSize || 10;
+                var filtered = [];
+                var renderedCount = 0;
+                var isLoading = false;
+                var isFinished = false;
+                var sentinel = null;
+                var rafId = null;
+
+                function getData() {
+                    return typeof options.getData === 'function' ? (options.getData() || []) : [];
+                }
+
+                function applyFilter() {
+                    var params = typeof options.buildParams === 'function' ? (options.buildParams() || {}) : {};
+                    var data = getData();
+                    if (typeof options.customFilter === 'function') {
+                        return options.customFilter(data, params);
+                    }
+                    return data.slice();
+                }
+
+                function isSentinelInView() {
+                    if (!sentinel || !sentinel.parentNode) return false;
+                    var rect = sentinel.getBoundingClientRect();
+                    var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                    return rect.top <= vh + 120;
+                }
+
+                function appendItem(item) {
+                    var el = document.createElement('div');
+                    el.className = options.itemClass || '';
+                    el.innerHTML = typeof options.buildItemHTML === 'function' ? options.buildItemHTML(item) : '';
+
+                    if (typeof options.bindItemEvents === 'function') {
+                        try { options.bindItemEvents(el, item); } catch (e) { console.error(e); }
+                    }
+
+                    if (sentinel && sentinel.parentNode === container) {
+                        container.insertBefore(el, sentinel);
+                    } else {
+                        container.appendChild(el);
+                    }
+                }
+
+                function removeSentinel() {
+                    if (sentinel && sentinel.parentNode) sentinel.parentNode.removeChild(sentinel);
+                }
+
+                function loadNext() {
+                    if (isLoading || isFinished) return;
+                    isLoading = true;
+
+                    var slice = filtered.slice(renderedCount, renderedCount + pageSize);
+
+                    if (!slice.length) {
+                        isFinished = true;
+                        isLoading = false;
+                        removeSentinel();
+                        return;
+                    }
+
+                    slice.forEach(appendItem);
+                    renderedCount += slice.length;
+                    isLoading = false;
+
+                    if (renderedCount >= filtered.length) {
+                        isFinished = true;
+                        removeSentinel();
+                    } else if (isSentinelInView()) {
+                        setTimeout(loadNext, 0);
+                    }
+                }
+
+                function checkAndLoad() {
+                    if (isLoading || isFinished) return;
+                    if (isSentinelInView()) loadNext();
+                }
+
+                function onScrollOrResize() {
+                    if (isLoading || isFinished) return;
+                    if (rafId) return;
+                    rafId = requestAnimationFrame(function () {
+                        rafId = null;
+                        checkAndLoad();
+                    });
+                }
+
+                document.addEventListener('scroll', onScrollOrResize, true);
+                window.addEventListener('resize', onScrollOrResize);
+
+                function reset() {
+                    isLoading = false;
+                    isFinished = false;
+                    renderedCount = 0;
+
+                    container.innerHTML = '';
+                    removeSentinel();
+                    sentinel = null;
+
+                    filtered = applyFilter();
+
+                    if (!filtered.length) {
+                        container.innerHTML = options.emptyHTML || '<div class="text-center py-5"><p class="text-muted">暂无数据</p></div>';
+                        isFinished = true;
+                        return;
+                    }
+
+                    sentinel = document.createElement('div');
+                    sentinel.id = options.sentinelId || (options.container + '-sentinel');
+                    sentinel.style.cssText = 'width:100%;height:1px;';
+                    container.appendChild(sentinel);
+
+                    loadNext();
+                }
+
+                return { reset: reset };
+            }
+
+            /* ---------------- 4. 初始化 ---------------- */
+
+            document.addEventListener('DOMContentLoaded', function () {
+                Loading();
+            });
+
+            function Loading() {
+                updateHeader();
+                const elements = document.querySelectorAll('#history-section');
+                if (elements.length) {
+                    elements.forEach(el => el.classList.add('active'));
+                }
+
+                // 搜索
+                document.getElementById('order-search-btn').addEventListener('click', searchOrders);
+                document.getElementById('order-search').addEventListener('keypress', function (e) {
+                    if (e.key === 'Enter') searchOrders();
+                });
+
+                // tool-bar 按钮
+                document.getElementById('export-orders').addEventListener('click', exportOrders);
+                document.getElementById('import-orders').addEventListener('click', importOrders);
+                document.getElementById('clear-orders').addEventListener('click', clearAllOrders);
+
+                // 筛选导出
+                var filterBtn = document.getElementById('filter-history');
+                if (filterBtn) filterBtn.addEventListener('click', onFilterOrders);
+
+                var exportBtn = document.getElementById('export-btn');
+                if (exportBtn) exportBtn.addEventListener('click', exportFiltered);
+
+                // 导入预览
+                document.getElementById('confirmImportOrdersBtn').addEventListener('click', confirmImportOrders);
+
+                // 加载市集下拉
+                loadFilterMarkets();
+
+                // 初始化订单列表
+                loadControler();
+
+                // 首屏加载
+                getOrderList();
+                renderShipOrders();
+            }
+
+            function updateHeader() {
+                let user = JSON.parse(localStorage.getItem('esale-currentUser')) || [];
+                var nameEl = document.getElementById('headName');
+                var descEl = document.getElementById('headDesc');
+
+                if (nameEl) {
+                    nameEl.textContent = (user && user.name) ? user.name : '开单啦';
+                }
+                if (descEl) {
+                    descEl.textContent = (user && user.desc) ? user.desc : '明天会更好';
+                }
+            }
+
+            /* ---------------- 5. 订单列表 ---------------- */
+
+            function loadControler() {
+                pagerController = createLocalListController({
+                    container: 'orders-list',
+                    pageSize: 10,
+                    sentinelId: 'orders-list-sentinel',
+                    itemClass: 'order-item',
+                    emptyHTML: `
+                                <div class="text-center py-5">
+                                    <i class="fas fa-receipt fa-3x mb-3"></i>
+                                    <p class="text-muted">暂无订单</p>
+                                </div>
+                            `,
+                    getData: function () {
+                        return orders;
+                    },
+                    buildParams: function () {
+                        return currentKeyword ? { key: currentKeyword } : {};
+                    },
+                    customFilter: function (data, params) {
+                        var kw = params.key == null ? '' : String(params.key).trim().toLowerCase();
+                        if (!kw) return data.slice();
+
+                        return data.filter(function (o) {
+                            if (String(o.id || '').toLowerCase().indexOf(kw) > -1) return true;
+                            if (String(o.marketName || '').toLowerCase().indexOf(kw) > -1) return true;
+                            if (String(o.desc || '').toLowerCase().indexOf(kw) > -1) return true;
+                            if (String(o.channelName || '').toLowerCase().indexOf(kw) > -1) return true;
+                            return (o.orderDetails || []).some(function (it) {
+                                return String(it.productName || '').toLowerCase().indexOf(kw) > -1
+                                    || String(it.productCode || '').toLowerCase().indexOf(kw) > -1;
+                            });
+                        });
+                    },
+                    buildItemHTML: function (order) {
+                        var orderDate = formatDateTime(order.addTime);
+                        var content = '<span style="font-weight: 900;">' + escapeHtml(order.marketName || '') + '：</span>';
+                        (order.orderDetails || []).forEach(function (it) {
+                            content += '<span class="item" style="font-size: 0.8rem;font-weight: 300;">'
+                                + escapeHtml(it.productName || '') + '</span>';
+                        });
+
+                        var noteText = (order.desc && String(order.desc).trim() !== '') ? String(order.desc).trim() : '';
+                        var noteLine = noteText
+                            ? `<div class="order-note-line" title="${escapeHtml(noteText)}">
+                                           <i class="fas fa-circle-exclamation"></i>
+                                           <span>${escapeHtml(noteText)}</span>
+                                       </div>`
+                            : '';
+
+                        var qty = Number(order.quantity) || 0;
+                        var payMoney = Number(order.payMoney) || 0;
+                        var maxWidth = Math.max(window.innerWidth - 222, 100);
+
+                        return `
+                                    <div>
+                                        <h6 class="mb-1 list-overtext variation-2" style="max-width:${maxWidth}px;">${content}</h6>
+                                        <small class="text-muted">${orderDate}</small>
+                                        <div class="mt-1">
+                                            <span class="badge bg-primary view-order" data-id="${escapeHtml(order.id)}" style="cursor: pointer;">${qty} 件商品</span>
+                                            <span class="badge bg-success">¥${payMoney.toFixed(2)}</span>
+                                        </div>
+                                        ${noteLine}
+                                    </div>
+                                    <div>
+                                        <button class="btn btn-sm btn-outline-danger delete-order" data-id="${escapeHtml(order.id)}">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                `;
+                    },
+                    bindItemEvents: function (el, order) {
+                        var viewBtn = el.querySelector('.view-order');
+                        if (viewBtn) {
+                            viewBtn.addEventListener('click', function () {
+                                viewOrderDetail(this.getAttribute('data-id'));
+                            });
+                        }
+
+                        var delBtn = el.querySelector('.delete-order');
+                        if (delBtn) {
+                            delBtn.addEventListener('click', function () {
+                                deleteOrder(this.getAttribute('data-id'));
+                            });
+                        }
+                    }
+                });
+            }
+
+            function searchOrders() {
+                currentKeyword = document.getElementById('order-search').value.trim().toLowerCase();
+                getOrderList();
+            }
+
+            function getOrderList() {
+                if (pagerController) pagerController.reset();
+            }
+
+            /* ---------------- 6. 订单详情 ---------------- */
+
+            function viewOrderDetail(orderId) {
+                var order = orders.find(function (o) { return String(o.id) === String(orderId); });
+                if (!order) {
+                    showAlert('订单不存在，请刷新页面', 'warning');
+                    return;
+                }
+
+                document.getElementById('detail-order-id').textContent = order.id;
+                document.getElementById('detail-order-date').textContent = formatDateTime(order.addTime);
+                document.getElementById('detail-customer-name').textContent =
+                    order.marketName || order.channelName || '未选择';
+
+                var noteRow = document.getElementById('detail-note-row');
+                var noteEl = document.getElementById('detail-order-note');
+                var hasNote = order.desc && String(order.desc).trim() !== '';
+                if (hasNote) {
+                    noteEl.textContent = order.desc;
+                    noteRow.style.display = '';
+                } else {
+                    noteEl.textContent = '';
+                    noteRow.style.display = 'none';
+                }
+
+                var tbody = document.getElementById('detail-order-items');
+                tbody.innerHTML = '';
+
+                var totalQty = 0;
+                var totalMoney = 0;
+
+                (order.orderDetails || []).forEach(function (item, idx) {
+                    var qty = Number(item.quantity) || 1;
+                    var mny = Number(item.payMoney) || 0;
+                    totalQty += qty;
+                    totalMoney += mny;
+
+                    var tr = document.createElement('tr');
+                    tr.innerHTML =
+                        '<td class="detail-rank-cell"><span class="detail-rank">' + (idx + 1) + '</span></td>' +
+                        '<td>' + escapeHtml(item.productCode || '') + '</td>' +
+                        '<td>' + escapeHtml(item.productName || '') + '</td>' +
+                        '<td>¥' + (Number(item.price) || 0).toFixed(2) + '</td>' +
+                        '<td>' + qty + '</td>' +
+                        '<td>¥' + mny.toFixed(2) + '</td>';
+                    tbody.appendChild(tr);
+                });
+
+                document.getElementById('detail-order-count').textContent = totalQty;
+                document.getElementById('detail-order-total').textContent = '¥' + totalMoney.toFixed(2);
+                document.getElementById('edit-detail-order').setAttribute('data-id', order.id);
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('orderDetailModal')).show();
+            }
+
+            /* ---------------- 7. 删除订单（还原库存 + 市集金额） ---------------- */
+
+            function deleteOrder(orderId) {
+                if (!confirm('确定要删除这个订单吗？删除后会自动还原商品库存和市集金额。')) return;
+
+                var idx = orders.findIndex(function (o) { return String(o.id) === String(orderId); });
+                if (idx === -1) {
+                    showAlert('订单不存在，请刷新页面', 'warning');
+                    return;
+                }
+
+                var order = orders[idx];
+
+                // 1. 还原库存
+                try {
+                    var products = loadLocalProducts();
+                    var stockChanged = false;
+
+                    (order.orderDetails || []).forEach(function (it) {
+                        var prod = null;
+
+                        if (it.productId != null) {
+                            for (var i = 0; i < products.length; i++) {
+                                if (String(products[i].id) === String(it.productId)) {
+                                    prod = products[i];
+                                    break;
+                                }
+                            }
+                        }
+                        if (!prod && it.productCode) {
+                            var upper = String(it.productCode).toUpperCase();
+                            for (var j = 0; j < products.length; j++) {
+                                if (String(products[j].code || '').toUpperCase() === upper) {
+                                    prod = products[j];
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (prod) {
+                            prod.stock = (Number(prod.stock) || 0) + (Number(it.quantity) || 1);
+                            prod.updateTime = Date.now();
+                            stockChanged = true;
+                        }
+                    });
+
+                    if (stockChanged) saveLocalProducts(products);
+                } catch (e) {
+                    console.warn('还原库存失败', e);
+                }
+
+                // 2. 还原市集金额 / 成本 / 订单数
+                try {
+                    if (order.marketId) {
+                        var markets = loadLocalMarkets();
+                        var mIdx = -1;
+                        for (var k = 0; k < markets.length; k++) {
+                            if (String(markets[k].id) === String(order.marketId)) {
+                                mIdx = k;
+                                break;
+                            }
+                        }
+                        if (mIdx > -1) {
+                            var orderCost = (order.orderDetails || []).reduce(function (sum, it) {
+                                return sum + (Number(it.cost) || 0);
+                            }, 0);
+
+                            markets[mIdx].amount = (Number(markets[mIdx].amount) || 0) - (Number(order.payMoney) || 0);
+                            markets[mIdx].cost = (Number(markets[mIdx].cost) || 0) - orderCost;
+                            markets[mIdx].orderCount = Math.max(0, (Number(markets[mIdx].orderCount) || 0) - 1);
+                            markets[mIdx].updateTime = Date.now();
+
+                            saveLocalMarkets(markets);
+                        }
+                    }
+                } catch (e) {
+                    console.warn('还原市集数据失败', e);
+                }
+
+                // 3. 从 orders 移除
+                orders.splice(idx, 1);
+                if (!saveOrders()) {
+                    showAlert('删除失败：本地存储空间不足', 'warning');
+                    orders.splice(idx, 0, order);
+                    return;
+                }
+
+                showAlert('订单删除成功，库存和市集金额已还原', 'success');
+                getOrderList();
+            }
+
+            /* ---------------- 8. 暂存订单 ---------------- */
+
+            function renderShipOrders() {
+                const shipOrdersList = document.getElementById('ship-orders-list');
+
+                if (!shipOrders || shipOrders.length === 0) {
+                    shipOrdersList.innerHTML = `
+                                <div class="text-center py-5">
+                                    <i class="fas fa-receipt fa-3x mb-3"></i>
+                                    <p class="text-muted">暂无暂存订单</p>
+                                </div>
+                            `;
+                    return;
+                }
+
+                var sorted = shipOrders.slice().sort(function (a, b) {
+                    return new Date(b.addTime) - new Date(a.addTime);
+                });
+
+                var html = '';
+                sorted.forEach(function (order) {
+                    var orderDate = formatDateTime(order.addTime);
+                    var titleName = order.marketName || order.channelName || '';
+                    var content = '<span style="font-weight: 900;">' + escapeHtml(titleName) + '：</span>';
+
+                    (order.orderDetails || []).forEach(function (item) {
+                        content += '<span class="item" style="font-size: 0.8rem;font-weight: 300;">'
+                            + escapeHtml(item.productName || '') + '</span>';
+                    });
+
+                    var noteText = (order.desc && String(order.desc).trim() !== '') ? String(order.desc).trim() : '';
+                    var noteLine = noteText
+                        ? `<div class="order-note-line" title="${escapeHtml(noteText)}">
+                                       <i class="fas fa-circle-exclamation"></i>
+                                       <span>${escapeHtml(noteText)}</span>
+                                   </div>`
+                        : '';
+
+                    var qty = Number(order.quantity) || 0;
+                    var payMoney = Number(order.payMoney) || 0;
+                    var maxWidth = Math.max(window.innerWidth - 222, 100);
+
+                    html += `
+                                <div class="order-item">
+                                    <div>
+                                        <h6 class="mb-1 list-overtext variation-2" style="max-width:${maxWidth}px;">${content}</h6>
+                                        <small class="text-muted">${orderDate}</small>
+                                        <div class="mt-1">
+                                            <span class="badge bg-primary view-ship-order" data-id="${escapeHtml(order.id)}" style="cursor: pointer;">${qty} 件商品</span>
+                                            <span class="badge bg-success">¥${payMoney.toFixed(2)}</span>
+                                        </div>
+                                        ${noteLine}
+                                    </div>
+                                    <div>
+                                        <button class="btn btn-sm btn-outline-warning edit-ship-order me-1" data-id="${escapeHtml(order.id)}">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger delete-ship-order" data-id="${escapeHtml(order.id)}">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            `;
+                });
+
+                shipOrdersList.innerHTML = html;
+
+                document.querySelectorAll('.view-ship-order').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        viewOrderDetailShip(this.getAttribute('data-id'));
+                    });
+                });
+
+                document.querySelectorAll('.edit-ship-order').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        loadShipOrderForEdit(this.getAttribute('data-id'));
+                    });
+                });
+
+                document.querySelectorAll('.delete-ship-order').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        deleteShipOrder(this.getAttribute('data-id'));
+                    });
+                });
+            }
+
+            function viewOrderDetailShip(orderId) {
+                var order = shipOrders.find(function (o) { return String(o.id) === String(orderId); });
+                if (!order) return;
+
+                document.getElementById('detail-order-id').textContent = order.id;
+                document.getElementById('detail-order-date').textContent = formatDateTime(order.addTime);
+                document.getElementById('detail-customer-name').textContent =
+                    order.marketName || order.channelName || '未选择';
+
+                var noteRow = document.getElementById('detail-note-row');
+                var noteEl = document.getElementById('detail-order-note');
+                var hasNote = order.desc && String(order.desc).trim() !== '';
+                if (hasNote) {
+                    noteEl.textContent = order.desc;
+                    noteRow.style.display = '';
+                } else {
+                    noteEl.textContent = '';
+                    noteRow.style.display = 'none';
+                }
+
+                var tbody = document.getElementById('detail-order-items');
+                tbody.innerHTML = '';
+
+                var totalQty = 0;
+                var totalMoney = 0;
+
+                (order.orderDetails || []).forEach(function (item, idx) {
+                    var qty = Number(item.quantity) || 1;
+                    var mny = Number(item.payMoney) || 0;
+                    totalQty += qty;
+                    totalMoney += mny;
+
+                    var tr = document.createElement('tr');
+                    tr.innerHTML =
+                        '<td class="detail-rank-cell"><span class="detail-rank">' + (idx + 1) + '</span></td>' +
+                        '<td>' + escapeHtml(item.productCode || '') + '</td>' +
+                        '<td>' + escapeHtml(item.productName || '') + '</td>' +
+                        '<td>¥' + (Number(item.price) || 0).toFixed(2) + '</td>' +
+                        '<td>' + qty + '</td>' +
+                        '<td>¥' + mny.toFixed(2) + '</td>';
+                    tbody.appendChild(tr);
+                });
+
+                document.getElementById('detail-order-count').textContent = totalQty;
+                document.getElementById('detail-order-total').textContent = '¥' + totalMoney.toFixed(2);
+                document.getElementById('edit-detail-order').setAttribute('data-id', order.id);
+
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('orderDetailModal')).show();
+            }
+
+            function loadShipOrderForEdit(orderId) {
+                var order = shipOrders.find(function (o) { return String(o.id) === String(orderId); });
+                if (!order) {
+                    showAlert('暂存订单不存在', 'warning');
+                    return;
+                }
+
+                var copy = JSON.parse(JSON.stringify(order));
+                if (copy.desc == null) copy.desc = '';
+                if (copy.marketId == null) copy.marketId = 0;
+                if (copy.marketName == null) copy.marketName = '';
+                if (copy.orderMode == null) copy.orderMode = 'normal';
+                if (copy.channelId == null) copy.channelId = '';
+                if (copy.channelName == null) copy.channelName = '';
+
+                if (Array.isArray(copy.orderDetails)) {
+                    copy.orderDetails.forEach(function (it) {
+                        if (it.quantity == null) it.quantity = 1;
+                        if (it.payMoney == null) it.payMoney = Number(it.price) || 0;
+                        if (it.cost == null) it.cost = 0;
+                        if (it.status == null) it.status = 1;
+                    });
+                }
+
+                try {
+                    localStorage.setItem('orange-current-order', JSON.stringify(copy));
+                } catch (e) {
+                    console.warn('写入 currentOrder 缓存失败', e);
+                    showAlert('加载失败，请重试', 'warning');
+                    return;
+                }
+
+                window.location.href = '/Order/Sell';
+            }
+
+            function deleteShipOrder(orderId) {
+                if (!confirm('确定要删除这个暂存订单吗？')) return;
+
+                var idx = shipOrders.findIndex(function (o) { return String(o.id) === String(orderId); });
+                if (idx === -1) return;
+
+                shipOrders.splice(idx, 1);
+                if (!saveShipOrders()) {
+                    showAlert('删除失败：本地存储空间不足', 'warning');
+                    return;
+                }
+
+                renderShipOrders();
+                showAlert('暂存订单已删除', 'info');
+            }
+
+            /* ---------------- 9. 筛选 ---------------- */
+
+            function loadFilterMarkets() {
+                var sel = document.getElementById('history-customer');
+                if (!sel) return;
+
+                var markets = loadLocalMarkets();
+                var html = '<option value="">全部市集</option>';
+                markets.forEach(function (m) {
+                    html += '<option value="' + escapeHtml(m.id) + '">' + escapeHtml(m.marketName || '') + '</option>';
+                });
+                sel.innerHTML = html;
+            }
+
+            function validateDateRange() {
+                var fromEl = document.getElementById('history-date-from');
+                var toEl = document.getElementById('history-date-to');
+
+                var from = fromEl ? fromEl.value : '';
+                var to = toEl ? toEl.value : '';
+
+                if (!from) return { ok: false, msg: '请选择开始日期' };
+                if (!to) return { ok: false, msg: '请选择结束日期' };
+
+                var d1 = new Date(from);
+                var d2 = new Date(to);
+                if (isNaN(d1.getTime()) || isNaN(d2.getTime())) {
+                    return { ok: false, msg: '日期格式不正确' };
+                }
+                if (d2 < d1) return { ok: false, msg: '结束日期不能早于开始日期' };
+
+                var days = (d2 - d1) / 86400000;
+                if (days > 365) return { ok: false, msg: '时间跨度不能超过一年' };
+
+                return { ok: true, fromDate: from, toDate: to };
+            }
+
+            function collectFilterParams() {
+                var keyEl = document.getElementById('history-product');
+                var marketEl = document.getElementById('history-customer');
+                return {
+                    key: keyEl ? keyEl.value.trim() : '',
+                    marketId: marketEl ? marketEl.value : ''
+                };
+            }
+
+            function applyLocalFilter() {
+                var range = validateDateRange();
+                if (!range.ok) {
+                    showAlert(range.msg, 'warning');
+                    return null;
+                }
+
+                var extra = collectFilterParams();
+                var fromTs = new Date(range.fromDate + 'T00:00:00').getTime();
+                var toTs = new Date(range.toDate + 'T23:59:59').getTime();
+                var productKw = extra.key ? extra.key.toLowerCase() : '';
+
+                return orders.filter(function (o) {
+                    var t = new Date(o.addTime).getTime();
+                    if (isNaN(t)) return false;
+                    if (t < fromTs || t > toTs) return false;
+                    if (extra.marketId && String(o.marketId) !== String(extra.marketId)) return false;
+                    if (productKw) {
+                        var matched = (o.orderDetails || []).some(function (it) {
+                            return String(it.productName || '').toLowerCase().indexOf(productKw) > -1;
+                        });
+                        if (!matched) return false;
+                    }
+                    return true;
+                });
+            }
+
+            function onFilterOrders() {
+                var list = applyLocalFilter();
+                if (list == null) return;
+
+                filteredOrders = list;
+                renderFilterResults(list);
+            }
+
+            function renderFilterResults(list) {
+                var resultsEl = document.getElementById('filter-results');
+
+                if (!list.length) {
+                    resultsEl.innerHTML = `
+                                <div class="text-center py-4">
+                                    <i class="fas fa-search fa-2x mb-3"></i>
+                                    <p class="text-muted">没有符合条件的订单</p>
+                                </div>
+                            `;
+                    return;
+                }
+
+                var totalAmount = list.reduce(function (s, o) {
+                    return s + (Number(o.payMoney) || 0);
+                }, 0);
+
+                var summaryHtml = `
+                            <div class="filter-summary">
+                                <span class="filter-total">筛选结果：共 <b>${list.length}</b> 条，合计 <b>¥${totalAmount.toFixed(2)}</b></span>
+                            </div>
+                        `;
+
+                var listHtml = '<div id="filter-orders-list">';
+                list.forEach(function (order) {
+                    listHtml += buildFilterItemHTML(order);
+                });
+                listHtml += '</div>';
+
+                resultsEl.innerHTML = summaryHtml + listHtml;
+
+                resultsEl.querySelectorAll('.view-order').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        viewOrderDetail(this.getAttribute('data-id'));
+                    });
+                });
+                resultsEl.querySelectorAll('.delete-order').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        deleteOrder(this.getAttribute('data-id'));
+                    });
+                });
+            }
+
+            function buildFilterItemHTML(order) {
+                var orderDate = formatDateTime(order.addTime);
+                var content = '<span style="font-weight: 900;">' + escapeHtml(order.marketName || '') + '：</span>';
+                (order.orderDetails || []).forEach(function (it) {
+                    content += '<span class="item" style="font-size: 0.8rem;font-weight: 300;">'
+                        + escapeHtml(it.productName || '') + '</span>';
+                });
+
+                var noteText = (order.desc && String(order.desc).trim() !== '') ? String(order.desc).trim() : '';
+                var noteLine = noteText
+                    ? `<div class="order-note-line" title="${escapeHtml(noteText)}">
+                                   <i class="fas fa-circle-exclamation"></i>
+                                   <span>${escapeHtml(noteText)}</span>
+                               </div>`
+                    : '';
+
+                var qty = Number(order.quantity) || 0;
+                var payMoney = Number(order.payMoney) || 0;
+                var maxWidth = Math.max(window.innerWidth - 222, 100);
+
+                return `
+                            <div class="order-item">
+                                <div>
+                                    <h6 class="mb-1 list-overtext variation-2" style="max-width:${maxWidth}px;">${content}</h6>
+                                    <small class="text-muted">${orderDate}</small>
+                                    <div class="mt-1">
+                                        <span class="badge bg-primary view-order" data-id="${escapeHtml(order.id)}" style="cursor: pointer;">${qty} 件商品</span>
+                                        <span class="badge bg-success">¥${payMoney.toFixed(2)}</span>
+                                    </div>
+                                    ${noteLine}
+                                </div>
+                                <div>
+                                    <button class="btn btn-sm btn-outline-danger delete-order" data-id="${escapeHtml(order.id)}">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+            }
+
+            function exportFiltered() {
+                if (!filteredOrders || !filteredOrders.length) {
+                    var list = applyLocalFilter();
+                    if (list == null) return;
+                    if (!list.length) {
+                        showAlert('没有符合条件的订单可导出', 'warning');
+                        return;
+                    }
+                    filteredOrders = list;
+                }
+                doExportOrders(filteredOrders, '筛选订单');
+            }
+
+            /* ---------------- 10. 导出 ---------------- */
+
+            function exportOrders() {
+                if (!orders.length) {
+                    if (confirm('当前没有订单数据可导出。\n\n是否下载一份「订单导入模板」（仅含表头）？')) {
+                        downloadOrderTemplate();
+                    }
+                    return;
+                }
+                doExportOrders(orders, '订单列表');
+            }
+
+            function buildExportRow(order, item) {
+                return {
+                    '订单ID': order.id || '',
+                    '订单日期': formatDateTime(order.addTime),
+                    '市集ID': order.marketId != null ? order.marketId : '',
+                    '市集名称': order.marketName || '',
+                    '客户ID': order.channelId || '',
+                    '客户名称': order.channelName || '',
+                    '备注': order.desc || '',
+                    '订单总金额': Number(order.payMoney) || 0,
+                    '订单总件数': Number(order.quantity) || 0,
+                    '订单成本': Number(order.cost) || 0,
+                    '订单状态': order.status != null ? order.status : 1,
+                    '商品ID': item ? (item.productId || '') : '',
+                    '商品编号': item ? (item.productCode || '') : '',
+                    '商品名称': item ? (item.productName || '') : '',
+                    '商品品类': item ? (item.style || '') : '',
+                    '商品类型': item ? (item.type || '') : '',
+                    '商品单价': item ? (Number(item.price) || 0) : 0,
+                    '商品实付': item ? (Number(item.payMoney) || 0) : 0,
+                    '商品成本': item ? (Number(item.cost) || 0) : 0,
+                    '商品数量': item ? (Number(item.quantity) || 1) : 0,
+                    '商品状态': item ? (item.status != null ? item.status : 1) : ''
+                };
+            }
+
+            function doExportOrders(list, sheetName) {
+                if (typeof XLSX === 'undefined') {
+                    showAlert('导出组件未加载', 'warning');
+                    return;
+                }
+
+                showFilterLoading('正在导出…');
+
+                setTimeout(function () {
+                    try {
+                        var rows = [];
+                        list.forEach(function (o) {
+                            var details = o.orderDetails || [];
+                            if (details.length === 0) {
+                                rows.push(buildExportRow(o, null));
+                            } else {
+                                details.forEach(function (it) {
+                                    rows.push(buildExportRow(o, it));
+                                });
+                            }
+                        });
+
+                        var ws = XLSX.utils.json_to_sheet(rows);
+                        var wb = XLSX.utils.book_new();
+                        XLSX.utils.book_append_sheet(wb, ws, sheetName || '订单列表');
+                        XLSX.writeFile(wb, (sheetName || '订单列表') + '_' + getLocalDateStr() + '.xlsx');
+
+                        hideFilterLoading();
+                        showAlert('导出成功：' + list.length + ' 条订单', 'success');
+                    } catch (e) {
+                        console.error('导出失败', e);
+                        hideFilterLoading();
+                        showAlert('生成 Excel 失败', 'warning');
+                    }
+                }, 50);
+            }
+
+            function downloadOrderTemplate() {
+                if (typeof XLSX === 'undefined') {
+                    showAlert('Excel 库未加载', 'warning');
+                    return;
+                }
+                try {
+                    var headers = [
+                        '订单ID', '订单日期', '市集ID', '市集名称', '客户ID', '客户名称', '备注',
+                        '订单总金额', '订单总件数', '订单成本', '订单状态',
+                        '商品ID', '商品编号', '商品名称', '商品品类', '商品类型',
+                        '商品单价', '商品实付', '商品成本', '商品数量', '商品状态'
+                    ];
+                    var ws = XLSX.utils.aoa_to_sheet([headers]);
+                    var wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, '订单列表');
+                    XLSX.writeFile(wb, '订单导入模板_' + getLocalDateStr() + '.xlsx');
+                    showAlert('模板已下载', 'success');
+                } catch (e) {
+                    console.error('生成模板失败', e);
+                    showAlert('生成模板失败', 'warning');
+                }
+            }
+
+            function showFilterLoading(text) {
+                var mask = document.getElementById('filterLoadingMask');
+                var textEl = document.getElementById('filterLoadingText');
+                if (textEl && text) textEl.textContent = text;
+                if (mask) mask.classList.add('show');
+            }
+
+            function hideFilterLoading() {
+                var mask = document.getElementById('filterLoadingMask');
+                if (mask) mask.classList.remove('show');
+            }
+
+            /* ---------------- 11. 导入 ---------------- */
+
+            function pickExcelFile() {
+                return new Promise(function (resolve, reject) {
+                    var input = document.createElement('input');
+                    input.type = 'file';
+                    input.accept = '.xlsx, .xls';
+                    input.style.display = 'none';
+                    document.body.appendChild(input);
+
+                    function cleanup() {
+                        if (input.parentNode) input.parentNode.removeChild(input);
+                    }
+
+                    input.addEventListener('change', function () {
+                        var file = input.files && input.files[0];
+                        if (!file) { cleanup(); resolve([]); return; }
+
+                        var reader = new FileReader();
+                        reader.onload = function (ev) {
+                            try {
+                                var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+                                var ws = wb.Sheets[wb.SheetNames[0]];
+                                var rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+                                cleanup();
+                                resolve(rows || []);
+                            } catch (err) {
+                                cleanup();
+                                reject(err);
+                            }
+                        };
+                        reader.onerror = function () { cleanup(); reject(new Error('文件读取失败')); };
+                        reader.readAsArrayBuffer(file);
+                    });
+
+                    input.click();
+                });
+            }
+
+            function importOrders() {
+                if (typeof XLSX === 'undefined') {
+                    showAlert('导入组件未加载', 'warning');
+                    return;
+                }
+
+                pickExcelFile()
+                    .then(function (rawRows) {
+                        if (!rawRows || !rawRows.length) {
+                            showAlert('文件里没有数据', 'warning');
+                            return;
+                        }
+                        buildImportOrders(rawRows);
+                    })
+                    .catch(function (err) {
+                        console.warn('导入失败', err);
+                        showAlert('读取文件失败：' + (err.message || ''), 'warning');
+                    });
+            }
+
+            function buildImportOrders(rawRows) {
+                var grouped = {};
+                var orderedIds = [];
+
+                rawRows.forEach(function (raw) {
+                    var r = trimRow(raw);
+                    var id = String(r['订单ID'] || r['订单Id'] || r['id'] || '').trim();
+                    if (!id) return;
+
+                    if (!grouped[id]) {
+                        grouped[id] = {
+                            id: id,
+                            addTimeStr: String(r['订单日期'] || r['addTime'] || '').trim(),
+                            marketId: r['市集ID'] != null && r['市集ID'] !== '' ? String(r['市集ID']) : '',
+                            marketName: String(r['市集名称'] || '').trim(),
+                            channelId: String(r['客户ID'] || '').trim(),
+                            channelName: String(r['客户名称'] || '').trim(),
+                            desc: String(r['备注'] || '').trim(),
+                            payMoney: toNum(r['订单总金额'], 0),
+                            quantity: toNum(r['订单总件数'], 0),
+                            cost: toNum(r['订单成本'], 0),
+                            status: r['订单状态'] != null && r['订单状态'] !== '' ? parseInt(r['订单状态'], 10) || 1 : 1,
+                            orderDetails: []
+                        };
+                        orderedIds.push(id);
+                    }
+
+                    var g = grouped[id];
+                    var productCode = String(r['商品编号'] || '').trim();
+                    var productName = String(r['商品名称'] || '').trim();
+                    if (!productCode && !productName) return;
+
+                    var qty = parseInt(r['商品数量'], 10);
+                    if (isNaN(qty)) qty = 1;
+
+                    var price = toNum(r['商品单价'], 0);
+                    var payMoney = r['商品实付'] !== '' && r['商品实付'] != null
+                        ? toNum(r['商品实付'], price * qty)
+                        : price * qty;
+                    var cost = toNum(r['商品成本'], 0);
+
+                    var itemStatus = r['商品状态'] != null && r['商品状态'] !== ''
+                        ? parseInt(r['商品状态'], 10) || 1 : 1;
+
+                    g.orderDetails.push({
+                        orderId: id,
+                        productId: r['商品ID'] != null && r['商品ID'] !== '' ? String(r['商品ID']) : null,
+                        productCode: productCode,
+                        productName: productName,
+                        style: String(r['商品品类'] || '').trim(),
+                        type: String(r['商品类型'] || '').trim(),
+                        price: price,
+                        payMoney: payMoney,
+                        cost: cost,
+                        status: itemStatus,
+                        quantity: qty
+                    });
+                });
+
+                var rows = orderedIds.map(function (id) {
+                    var g = grouped[id];
+
+                    if (!g.orderDetails.length) {
+                        return { id: id, payload: null, status: 'skip', reason: '没有商品明细' };
+                    }
+
+                    var addTs = parseDateToTs(g.addTimeStr);
+                    if (addTs == null) addTs = Date.now();
+
+                    if (!g.quantity) {
+                        g.quantity = g.orderDetails.reduce(function (s, it) { return s + (it.quantity || 1); }, 0);
+                    }
+                    if (!g.payMoney) {
+                        g.payMoney = g.orderDetails.reduce(function (s, it) { return s + (Number(it.payMoney) || 0); }, 0);
+                    }
+                    if (!g.cost) {
+                        g.cost = g.orderDetails.reduce(function (s, it) { return s + (Number(it.cost) || 0); }, 0);
+                    }
+
+                    var payload = {
+                        id: g.id,
+                        addTime: addTs,
+                        marketId: g.marketId,
+                        marketName: g.marketName,
+                        channelId: g.channelId,
+                        channelName: g.channelName,
+                        desc: g.desc,
+                        payMoney: g.payMoney,
+                        quantity: g.quantity,
+                        cost: g.cost,
+                        status: g.status,
+                        orderDetails: g.orderDetails
+                    };
+
+                    var existing = orders.find(function (o) { return String(o.id) === String(id); });
+
+                    return { id: id, payload: payload, status: existing ? 'update' : 'new', reason: '' };
+                });
+
+                importState.rows = rows;
+                renderImportPreview();
+                openImportPreview();
+            }
+
+            function renderImportPreview() {
+                var rows = importState.rows || [];
+
+                var nAll = rows.length;
+                var nNew = 0, nUpdate = 0, nSkip = 0;
+                rows.forEach(function (r) {
+                    if (r.status === 'new') nNew++;
+                    else if (r.status === 'update') nUpdate++;
+                    else nSkip++;
+                });
+
+                document.getElementById('impChipAll').textContent = nAll;
+                document.getElementById('impChipNew').textContent = nNew;
+                document.getElementById('impChipUpdate').textContent = nUpdate;
+                document.getElementById('impChipSkip').textContent = nSkip;
+
+                var previewRows = rows.slice(0, 100);
+                var body = document.getElementById('importPreviewBody');
+
+                if (!previewRows.length) {
+                    body.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">没有可导入的数据</td></tr>';
+                } else {
+                    var html = '';
+                    previewRows.forEach(function (r) {
+                        var statusHtml = '';
+                        if (r.status === 'new') statusHtml = '<span class="status-badge status-new">新增</span>';
+                        else if (r.status === 'update') statusHtml = '<span class="status-badge status-update">更新</span>';
+                        else statusHtml = '<span class="status-badge status-skip">跳过</span>';
+
+                        var p = r.payload || {};
+                        var dateStr = p.addTime ? formatDateTime(p.addTime) : '—';
+                        var marketStr = escapeHtml(p.marketName || '—');
+                        var productCount = p.orderDetails ? p.orderDetails.length : 0;
+                        var qty = p.quantity || 0;
+                        var amount = p.payMoney ? '¥' + Number(p.payMoney).toFixed(2) : '—';
+                        var desc = escapeHtml(p.desc || r.reason || '—');
+
+                        html += '<tr>';
+                        html += '<td>' + statusHtml + '</td>';
+                        html += '<td>' + escapeHtml(r.id) + '</td>';
+                        html += '<td>' + dateStr + '</td>';
+                        html += '<td>' + marketStr + '</td>';
+                        html += '<td>' + productCount + '</td>';
+                        html += '<td>' + qty + '</td>';
+                        html += '<td>' + amount + '</td>';
+                        html += '<td title="' + desc + '">' + desc + '</td>';
+                        html += '</tr>';
+                    });
+                    body.innerHTML = html;
+                }
+
+                var hint = rows.length > 100
+                    ? '共 ' + rows.length + ' 条，已展示前 100 条预览；点击「确认导入」将全部导入。'
+                    : '共 ' + rows.length + ' 条。';
+                document.getElementById('importPreviewHint').textContent = hint;
+
+                document.getElementById('confirmImportOrdersBtn').disabled =
+                    (nNew + nUpdate) === 0 || importState.processing;
+            }
+
+            function openImportPreview() {
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('importPreviewModal')).show();
+            }
+
+            function confirmImportOrders() {
+                if (importState.processing) return;
+
+                var pending = importState.rows.filter(function (r) {
+                    return (r.status === 'new' || r.status === 'update') && r.payload;
+                });
+
+                if (!pending.length) {
+                    showAlert('没有可导入的数据', 'warning');
+                    return;
+                }
+
+                if (!confirm('确定导入这 ' + pending.length + ' 条订单吗？')) return;
+
+                importState.processing = true;
+                document.getElementById('confirmImportOrdersBtn').disabled = true;
+
+                var newCount = 0, updCount = 0;
+
+                try {
+                    pending.forEach(function (r) {
+                        var p = r.payload;
+                        var idx = orders.findIndex(function (o) { return String(o.id) === String(p.id); });
+
+                        if (idx > -1) {
+                            orders[idx] = p;
+                            updCount++;
+                        } else {
+                            orders.push(p);
+                            newCount++;
+                        }
+                    });
+
+                    if (!saveOrders()) {
+                        showAlert('保存失败：本地存储空间不足', 'warning');
+                        return;
+                    }
+
+                    showAlert('导入完成：新增 ' + newCount + ' 条，更新 ' + updCount + ' 条', 'success');
+                    importState.rows = [];
+                    bootstrap.Modal.getInstance(document.getElementById('importPreviewModal')).hide();
+                    getOrderList();
+                } catch (e) {
+                    console.error('导入失败', e);
+                    showAlert('导入失败', 'warning');
+                } finally {
+                    importState.processing = false;
+                }
+            }
+
+            /* ---------------- 12. 清空 ---------------- */
+
+            function clearAllOrders() {
+                if (!orders.length) {
+                    showAlert('没有订单数据', 'warning');
+                    return;
+                }
+
+                if (!confirm('确定要清空全部订单吗？此操作不可恢复！')) return;
+                if (!confirm('再次确认：清空后不会自动还原商品库存和市集金额，请确认你已经不需要这些历史数据。')) return;
+
+                orders = [];
+                if (!saveOrders()) {
+                    showAlert('清空失败：本地存储空间不足', 'warning');
+                    return;
+                }
+
+                showAlert('已清空全部订单', 'success');
+                getOrderList();
+                renderShipOrders();
+            }
+        </script>
+    </div>
+
+    <!-- 底部导航 -->
+    <div class="bottom-nav">
+        <div class="row text-center">
+            <div class="col">
+                <a href="index.html" class="btn-nav" id="order-section" data-section="order-section">
+                    <i class="fas fa-receipt"></i>
+                    <span>开单</span>
+                </a>
+            </div>
+            <div class="col">
+                <a href="orderlist.html" class="btn-nav" id="history-section" data-section="history-section">
+                    <i class="fas fa-history"></i>
+                    <span>订单</span>
+                </a>
+            </div>
+            <div class="col">
+                <a href="market.html" class="btn-nav" id="customers-section" data-section="customers-section">
+                    <i class="fas fa-store"></i>
+                    <span>市集</span>
+                </a>
+            </div>
+            <div class="col">
+                <a href="product.html" class="btn-nav" id="products-section" data-section="products-section">
+                    <i class="fas fa-box"></i>
+                    <span>商品</span>
+                </a>
+            </div>
+            <div class="col">
+                <a href="my.html" class="btn-nav" id="user-section" data-section="user-section">
+                    <i class="fas fa-user-circle"></i>
+                    <span>我的</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ★ 主题工具函数 -->
+    <script>
+        (function () {
+            'use strict';
+
+            var STORAGE_KEY = 'app-theme';
+
+            window.AppSkin = {
+                /**
+                 * 切换主题
+                 *  {string} theme - 'violet' | 'mint' | 'sakura'
+                 */
+                set: function (theme) {
+                    if (!theme) return;
+                    try {
+                        localStorage.setItem(STORAGE_KEY, theme);
+                    } catch (e) { /* ignore */ }
+                    document.documentElement.setAttribute('data-theme', theme);
+                },
+
+                /**
+                 * 获取当前主题名
+                 *  {string}
+                 */
+                get: function () {
+                    return document.documentElement.getAttribute('data-theme') || 'clean';
+                },
+
+                /**
+                 * 获取所有可用主题（新增皮肤后记得同步这里）
+                 *  {string[]}
+                 */
+                list: function () {
+                    return ['violet', 'mint', 'sakura', 'skyblue', 'clean'];
+                }
+            };
+        })();
+    </script>
+
+    <!-- ★ 全局应用设置（扫描码 + 语音开关），所有页面共享 -->
+    <script>
+        (function () {
+            'use strict';
+
+            var KEYS = {
+                SCAN_OK: 'app-scan-ok-code',
+                SCAN_SHIP: 'app-scan-ship-code',
+                VOICE: 'app-voice-enabled'
+            };
+
+            var DEFAULTS = {
+                SCAN_OK: 'OK',
+                SCAN_SHIP: 'TEMPOUT',
+                VOICE: false
+            };
+
+            function safeGet(key) {
+                try { return localStorage.getItem(key); } catch (e) { return null; }
+            }
+
+            function safeSet(key, val) {
+                try { localStorage.setItem(key, val); } catch (e) { /* ignore */ }
+            }
+
+            window.AppSettings = {
+                // 常量，供其它页面复用
+                KEYS: KEYS,
+                DEFAULTS: DEFAULTS,
+
+                // ---- 扫描码 ----
+                getScanOkCode: function () {
+                    var v = safeGet(KEYS.SCAN_OK);
+                    return (v && /^[A-Za-z0-9]+$/.test(v)) ? v : DEFAULTS.SCAN_OK;
+                },
+                getScanShipCode: function () {
+                    var v = safeGet(KEYS.SCAN_SHIP);
+                    return (v && /^[A-Za-z0-9]+$/.test(v)) ? v : DEFAULTS.SCAN_SHIP;
+                },
+                setScanOkCode: function (code) {
+                    if (!code || !/^[A-Za-z0-9]+$/.test(code)) return false;
+                    safeSet(KEYS.SCAN_OK, code);
+                    return true;
+                },
+                setScanShipCode: function (code) {
+                    if (!code || !/^[A-Za-z0-9]+$/.test(code)) return false;
+                    safeSet(KEYS.SCAN_SHIP, code);
+                    return true;
+                },
+
+                // ---- 语音开关 ----
+                isVoiceEnabled: function () {
+                    return safeGet(KEYS.VOICE) === 'true';
+                },
+                setVoiceEnabled: function (enabled) {
+                    safeSet(KEYS.VOICE, enabled ? 'true' : 'false');
+                },
+
+                // ---- 语音播报（预留工具函数） ----
+                speak: function (text) {
+                    if (!this.isVoiceEnabled()) return;
+                    if (!('speechSynthesis' in window)) return;
+                    try {
+                        window.speechSynthesis.cancel();
+                        var u = new SpeechSynthesisUtterance(text);
+                        u.lang = 'zh-CN';
+                        u.rate = 1.1;
+                        u.pitch = 1.0;
+                        u.volume = 1.0;
+                        window.speechSynthesis.speak(u);
+                    } catch (e) { /* ignore */ }
+                }
+            };
+        })();
+    </script>
+
+    <!-- 原 Layout 里的初始化脚本（401 处理 + 工具函数） -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+
+        });
+
+
+        function getFormData(formId) {
+            var data = {};
+            var value = $('#' + formId).serializeArray();
+            $.each(value, function (index, item) {
+                data[item.name] = item.value;
+            });
+            return data;
+        }
+
+        function showAlert(message, type) {
+            const alert = document.createElement('div');
+            alert.className = `alert alert-${type} alert-dismissible fade floating-alert`;
+            alert.innerHTML = `
+                        <strong>${getAlertTitle(type)}</strong> ${message}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                    `;
+            document.body.appendChild(alert);
+
+            const bsAlert = new bootstrap.Alert(alert);
+
+            setTimeout(() => {
+                alert.classList.add('show');
+            }, 10);
+
+            setTimeout(() => {
+                if (alert.parentNode) {
+                    alert.classList.remove('show');
+                    setTimeout(() => {
+                        if (alert.parentNode) {
+                            bsAlert.close();
+                        }
+                    }, 300);
+                }
+            }, 3000);
+        }
+
+        function getAlertTitle(type) {
+            const titles = {
+                'success': '成功！',
+                'danger': '错误！',
+                'warning': '警告！',
+                'info': '信息：'
+            };
+            return titles[type] || '提示：';
+        }
+
+        function getSelectText(id) {
+            var el = document.getElementById(id);
+            return el.options[el.selectedIndex].text.trim();
+        }
+    </script>
+
+    <!-- ★ 全局导入导出工具，所有页面共享 -->
+    <script>
+        (function () {
+            'use strict';
+
+            // 本地日期 YYYY-MM-DD（替代 toISOString，避免时区导致的错一天）
+            function getLocalDateStr() {
+                var d = new Date();
+                var y = d.getFullYear();
+                var m = String(d.getMonth() + 1).padStart(2, '0');
+                var day = String(d.getDate()).padStart(2, '0');
+                return y + '-' + m + '-' + day;
+            }
+
+            window.AppIO = {
+                /**
+                 * 导出数据到 Excel
+                 *  {string} sheetName - 工作表名
+                 *  {string} filePrefix - 文件名前缀，如 "商品列表"
+                 *  {Array<Object>} rows - 数据行（键为中文列名）
+                 */
+                exportExcel: function (sheetName, filePrefix, rows) {
+                    if (typeof XLSX === 'undefined') {
+                        showAlert('Excel 库未加载', 'warning');
+                        return;
+                    }
+                    if (!rows || !rows.length) {
+                        showAlert('没有数据可导出', 'warning');
+                        return;
+                    }
+                    try {
+                        var ws = XLSX.utils.json_to_sheet(rows);
+                        var wb = XLSX.utils.book_new();
+                        XLSX.utils.book_append_sheet(wb, ws, sheetName || 'Sheet1');
+
+                        var fileName = (filePrefix || '导出') + '_' + getLocalDateStr() + '.xlsx';
+                        XLSX.writeFile(wb, fileName);
+
+                        showAlert('导出成功', 'success');
+                    } catch (e) {
+                        console.error('导出失败', e);
+                        showAlert('导出失败', 'warning');
+                    }
+                },
+
+                /**
+                 * 读取 Excel 文件，返回对象数组
+                 *  {File} file
+                 *  {Promise<Array<Object>>}
+                 */
+                readExcel: function (file) {
+                    return new Promise(function (resolve, reject) {
+                        if (!file) { reject(new Error('未选择文件')); return; }
+                        if (typeof XLSX === 'undefined') { reject(new Error('Excel 库未加载')); return; }
+
+                        var reader = new FileReader();
+                        reader.onload = function (e) {
+                            try {
+                                var data = new Uint8Array(e.target.result);
+                                var workbook = XLSX.read(data, { type: 'array' });
+                                var firstSheetName = workbook.SheetNames[0];
+                                if (!firstSheetName) { reject(new Error('文件里没有工作表')); return; }
+
+                                var sheet = workbook.Sheets[firstSheetName];
+                                var rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+                                resolve(rows);
+                            } catch (err) {
+                                reject(err);
+                            }
+                        };
+                        reader.onerror = function () { reject(new Error('读取文件失败')); };
+                        reader.readAsArrayBuffer(file);
+                    });
+                },
+
+                /**
+                 * 触发文件选择（返回 Promise，选中后自动读取）
+                 *  {string} accept - 接受的文件类型，如 ".xlsx,.xls"
+                 *  {Promise<Array<Object>>}
+                 */
+                pickExcel: function (accept) {
+                    return new Promise(function (resolve, reject) {
+                        var input = document.createElement('input');
+                        input.type = 'file';
+                        input.accept = accept || '.xlsx, .xls';
+                        input.style.display = 'none';
+
+                        input.onchange = function () {
+                            var file = input.files && input.files[0];
+                            document.body.removeChild(input);
+                            if (!file) { reject(new Error('未选择文件')); return; }
+                            window.AppIO.readExcel(file).then(resolve).catch(reject);
+                        };
+
+                        document.body.appendChild(input);
+                        input.click();
+                    });
+                },
+
+                /**
+                 * 统一 trim（对对象的所有字符串值做 trim）
+                 */
+                trimRow: function (row) {
+                    var out = {};
+                    Object.keys(row || {}).forEach(function (k) {
+                        var v = row[k];
+                        if (typeof v === 'string') out[k] = v.trim();
+                        else out[k] = v;
+                    });
+                    return out;
+                }
+            };
+        })();
+    </script>
+
+    <script>
+        (function () {
+            'use strict';
+
+            var navs = document.querySelectorAll('.btn-nav');
+            if (!navs.length) return;
+
+            // ---- 当前页高亮 ----
+            var path = window.location.pathname.toLowerCase();
+            [
+                { id: 'order-section', match: ['/order/sell'] },
+                { id: 'history-section', match: ['/order/newlist'] },
+                { id: 'customers-section', match: ['/market/'] },
+                { id: 'products-section', match: ['/product/'] },
+                { id: 'user-section', match: ['/my/'] }
+            ].forEach(function (m) {
+                var el = document.getElementById(m.id);
+                if (!el) return;
+                if (m.match.some(function (p) { return path.indexOf(p) === 0; })) {
+                    el.classList.add('is-current');
+                }
+            });
+
+            var MOVE_THRESHOLD = 10;  // 手指滑动判定阈值（px）
+
+            navs.forEach(function (nav) {
+                var startX = 0, startY = 0;
+                var moved = false;
+
+                /* ==========================================================
+                   ① 鼠标按下缩放：只对 mouse 生效
+                      pointerType 为 'touch' / 'pen' 时不加缩放
+                   ========================================================== */
+                nav.addEventListener('pointerdown', function (e) {
+                    if (e.pointerType === 'mouse') {
+                        nav.classList.add('is-pressed');
+                    }
+                });
+
+                // 鼠标松开 / 取消 / 移出 → 撤销按下态
+                ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (evt) {
+                    nav.addEventListener(evt, function () {
+                        nav.classList.remove('is-pressed');
+                    });
+                });
+
+                /* ==========================================================
+                   ② 触摸滑动判定：touchstart 只记起点，不做动画
+                   ========================================================== */
+                nav.addEventListener('touchstart', function (e) {
+                    var t = e.touches && e.touches[0];
+                    if (t) {
+                        startX = t.clientX;
+                        startY = t.clientY;
+                    }
+                    moved = false;
+                }, { passive: true });
+
+                nav.addEventListener('touchmove', function (e) {
+                    var t = e.touches && e.touches[0];
+                    if (!t) return;
+                    var dx = Math.abs(t.clientX - startX);
+                    var dy = Math.abs(t.clientY - startY);
+                    if (dx > MOVE_THRESHOLD || dy > MOVE_THRESHOLD) {
+                        moved = true;
+                    }
+                }, { passive: true });
+
+                nav.addEventListener('touchend', function (e) {
+                    var t = e.changedTouches && e.changedTouches[0];
+                    if (!t) return;
+                    var dx = Math.abs(t.clientX - startX);
+                    var dy = Math.abs(t.clientY - startY);
+                    if (dx > MOVE_THRESHOLD || dy > MOVE_THRESHOLD) {
+                        moved = true;
+                    }
+                }, { passive: true });
+
+                /* ==========================================================
+                   ③ click：唯一的跳转入口
+                      滑动过 → 吞掉；否则进入呼吸态，让浏览器正常跳转
+                   ========================================================== */
+                nav.addEventListener('click', function (e) {
+                    if (moved) {
+                        moved = false;
+                        e.preventDefault();
+                        return;
+                    }
+
+                    // 桌面端连点已"点击中"的项 → 吞掉
+                    if (this.classList.contains('is-clicked')) {
+                        e.preventDefault();
+                        return;
+                    }
+
+                    // 清掉其它项，给自己加呼吸态
+                    navs.forEach(function (n) {
+                        if (n !== nav) n.classList.remove('is-clicked');
+                    });
+                    this.classList.add('is-clicked');
+                });
+            });
+        })();
+    </script>
+</body>
+</html>
