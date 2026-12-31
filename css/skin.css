@@ -1,0 +1,657 @@
+/* ==================================================================
+   skin.css —— 主题系统 + 通用组件
+   ------------------------------------------------------------------
+   使用方式：
+     1. Layout 里 <link rel="stylesheet" href="/css/skin.css">
+     2. <html data-theme="violet">  切换主题只改这个属性
+     3. 页面 CSS 里颜色用 var(--skin-*) ，不要写死色值
+   ================================================================== */
+
+
+/* ==================================================================
+   一、主题变量定义
+   ================================================================== */
+
+/* ---------- 主题：紫罗兰（默认） ---------- */
+:root,
+[data-theme="violet"] {
+    /* 主色 */
+    --skin-primary: #8b7fd6;
+    --skin-primary-light: #b5aee6;
+    --skin-primary-soft: #f1eefb;
+    /* 强调色 */
+    --skin-accent: #f7a0c0;
+    --skin-accent-soft: #fdeef4;
+    --skin-accent-deep: #d9738e;
+    /* 功能色 */
+    --skin-mint: #7ac4a6;
+    --skin-mint-light: #a8dbc6;
+    --skin-mint-soft: #e6f5ef;
+    --skin-danger: #f09696;
+    --skin-danger-soft: #fdeeee;
+    --skin-warning: #f0b878;
+    --skin-warning-soft: #fdf3e6;
+    --skin-info: #8bb4e0;
+    --skin-info-soft: #eaf2fb;
+    --skin-yellow: #e6c78a;
+    --skin-yellow-soft: #fdf6e6;
+    /* 文字与背景 */
+    --skin-ink: #4a4058;
+    --skin-ink-light: #8a82a0;
+    --skin-ink-mute: #b8b3c9;
+    --skin-line: #f0ebf7;
+    --skin-bg: #ffffff;
+    --skin-bg-cream: #fefafc;
+    --skin-bg-soft: #fdfaff;
+    /* 阴影 */
+    --skin-shadow-sm: 0 3px 12px rgba(139, 127, 214, 0.06);
+    --skin-shadow-md: 0 8px 26px rgba(139, 127, 214, 0.09);
+    --skin-shadow-lg: 0 12px 32px rgba(139, 127, 214, 0.16);
+    --skin-shadow-primary: 0 6px 18px rgba(139, 127, 214, 0.28);
+    --skin-shadow-accent: 0 6px 18px rgba(247, 160, 192, 0.28);
+    /* 圆角 */
+    --skin-radius-sm: 10px;
+    --skin-radius-md: 14px;
+    --skin-radius-lg: 18px;
+    --skin-radius-xl: 22px;
+}
+
+
+/* ---------- 主题：薄荷绿 ---------- */
+[data-theme="mint"] {
+    --skin-primary: #7ac4a6;
+    --skin-primary-light: #a8dbc6;
+    --skin-primary-soft: #e6f5ef;
+    --skin-accent: #f0c987;
+    --skin-accent-soft: #fdf5e6;
+    --skin-accent-deep: #d19a4a;
+    --skin-mint: #7ac4a6;
+    --skin-mint-light: #a8dbc6;
+    --skin-mint-soft: #e6f5ef;
+    --skin-danger: #f09696;
+    --skin-danger-soft: #fdeeee;
+    --skin-warning: #f0b878;
+    --skin-warning-soft: #fdf3e6;
+    --skin-info: #7fb2dd;
+    --skin-info-soft: #eaf3fb;
+    --skin-yellow: #e6c78a;
+    --skin-yellow-soft: #fdf6e6;
+    --skin-ink: #3f5349;
+    --skin-ink-light: #7f9289;
+    --skin-ink-mute: #b3c0b8;
+    --skin-line: #e8f0ec;
+    --skin-bg: #ffffff;
+    --skin-bg-cream: #fafffc;
+    --skin-bg-soft: #f5fbf8;
+    --skin-shadow-sm: 0 3px 12px rgba(122, 196, 166, 0.08);
+    --skin-shadow-md: 0 8px 26px rgba(122, 196, 166, 0.12);
+    --skin-shadow-lg: 0 12px 32px rgba(122, 196, 166, 0.18);
+    --skin-shadow-primary: 0 6px 18px rgba(122, 196, 166, 0.28);
+    --skin-shadow-accent: 0 6px 18px rgba(240, 201, 135, 0.28);
+}
+
+
+/* ---------- 主题：樱花粉 ---------- */
+[data-theme="sakura"] {
+    --skin-primary: #e39bb2;
+    --skin-primary-light: #f0b8c9;
+    --skin-primary-soft: #fceef2;
+    --skin-accent: #b5a8d8;
+    --skin-accent-soft: #f0ebfa;
+    --skin-accent-deep: #8d7db8;
+    --skin-mint: #7ac4a6;
+    --skin-mint-light: #a8dbc6;
+    --skin-mint-soft: #e6f5ef;
+    --skin-danger: #f09696;
+    --skin-danger-soft: #fdeeee;
+    --skin-warning: #f0b878;
+    --skin-warning-soft: #fdf3e6;
+    --skin-info: #8bb4e0;
+    --skin-info-soft: #eaf2fb;
+    --skin-yellow: #e6c78a;
+    --skin-yellow-soft: #fdf6e6;
+    --skin-ink: #543f47;
+    --skin-ink-light: #928289;
+    --skin-ink-mute: #c9b3bc;
+    --skin-line: #f7ebef;
+    --skin-bg: #ffffff;
+    --skin-bg-cream: #fffafc;
+    --skin-bg-soft: #fdf6f9;
+    --skin-shadow-sm: 0 3px 12px rgba(227, 155, 178, 0.08);
+    --skin-shadow-md: 0 8px 26px rgba(227, 155, 178, 0.12);
+    --skin-shadow-lg: 0 12px 32px rgba(227, 155, 178, 0.18);
+    --skin-shadow-primary: 0 6px 18px rgba(227, 155, 178, 0.28);
+    --skin-shadow-accent: 0 6px 18px rgba(181, 168, 216, 0.28);
+}
+
+/* ---------- 主题： 天清蓝） ---------- */
+[data-theme="skyblue"] {
+    /* 主色：清透天蓝 */
+    --skin-primary: #5b8bd9;
+    --skin-primary-light: #8ba9e0;
+    --skin-primary-soft: #eef3fa;
+    /* 强调色：温润珊瑚 */
+    --skin-accent: #e8998c;
+    --skin-accent-soft: #fbf1ee;
+    --skin-accent-deep: #c97968;
+    /* 功能色：全部低饱和、清透 */
+    --skin-mint: #5ec2a8;
+    --skin-mint-light: #9cd9c6;
+    --skin-mint-soft: #eaf7f3;
+    --skin-danger: #e08080;
+    --skin-danger-soft: #fbeaea;
+    --skin-warning: #e5bb6a;
+    --skin-warning-soft: #fdf6e7;
+    --skin-info: #6a95c8;
+    --skin-info-soft: #edf3f9;
+    --skin-yellow: #e5bb6a;
+    --skin-yellow-soft: #fdf6e7;
+    /* 文字：中性灰阶，偏冷一点更干净 */
+    --skin-ink: #2d3748;
+    --skin-ink-light: #5a6675;
+    --skin-ink-mute: #9ca3af;
+    /* 背景：纯白 + 极浅中性灰（关键，无任何色调） */
+    --skin-line: #edf1f5;
+    --skin-bg: #ffffff;
+    --skin-bg-cream: #ffffff;
+    --skin-bg-soft: #f8fafc;
+    /* 阴影：中性黑，去掉紫色调 */
+    --skin-shadow-sm: 0 2px 8px rgba(45, 55, 72, 0.04);
+    --skin-shadow-md: 0 6px 20px rgba(45, 55, 72, 0.06);
+    --skin-shadow-lg: 0 10px 28px rgba(45, 55, 72, 0.09);
+    --skin-shadow-primary: 0 6px 18px rgba(91, 139, 217, 0.30);
+    --skin-shadow-accent: 0 6px 18px rgba(232, 153, 140, 0.30);
+}
+
+/* ---------- 主题： 活力紫） ---------- */
+[data-theme="clean"] {
+    /* 主色：保留原来的紫罗兰 */
+    --skin-primary: #6c5ce7;
+    --skin-primary-light: #a29bfe;
+    --skin-primary-soft: #f0eefb;
+    /* 强调色：保留原来的粉色但柔和一点 */
+    --skin-accent: #e8a4bd;
+    --skin-accent-soft: #fceef4;
+    --skin-accent-deep: #c77a94;
+    /* 功能色：原版语义色保留（这些是"功能按键的颜色保留"） */
+    --skin-mint: #00b894;
+    --skin-mint-light: #7dc9ab;
+    --skin-mint-soft: #e8f5f0;
+    --skin-danger: #d67474;
+    --skin-danger-soft: #faeaea;
+    --skin-warning: #dba861;
+    --skin-warning-soft: #fbf3e7;
+    --skin-info: #6a95c2;
+    --skin-info-soft: #ecf2f9;
+    --skin-yellow: #d9b968;
+    --skin-yellow-soft: #faf5e7;
+    /* 文字：中性灰阶，iOS 风格 */
+    --skin-ink: #2c2c34;
+    --skin-ink-light: #6b6b78;
+    --skin-ink-mute: #a8a8b3;
+    /* 背景：纯白 + iOS 浅灰 */
+    --skin-line: #ececf0;
+    --skin-bg: #ffffff;
+    --skin-bg-cream: #ffffff;
+    --skin-bg-soft: #f7f7f9;
+    /* 阴影：极淡中性黑 */
+    --skin-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
+    --skin-shadow-md: 0 2px 8px rgba(0, 0, 0, 0.05);
+    --skin-shadow-lg: 0 4px 12px rgba(0, 0, 0, 0.07);
+    --skin-shadow-primary: 0 2px 8px rgba(124, 111, 206, 0.20);
+    --skin-shadow-accent: 0 2px 8px rgba(232, 164, 189, 0.20);
+}
+/* ---------- 简约白：隐藏手账感装饰条，更接近 iOS 的纯净卡片 ---------- */
+/*[data-theme="clean"] .skin-card-accent::before,
+[data-theme="clean"] .skin-card-bookmark::after {
+    display: none;
+}*/
+/* ==================================================================
+   二、全局基础
+   ================================================================== */
+
+body {
+    background: var(--skin-bg-soft);
+    color: var(--skin-ink);
+    transition: background 0.3s ease, color 0.3s ease;
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--skin-primary) 25%, transparent);
+    border-radius: 4px;
+}
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: color-mix(in srgb, var(--skin-primary) 40%, transparent);
+    }
+
+
+/* ==================================================================
+   三、顶部 header & 底部导航（跟随主题）
+   ================================================================== */
+
+.app-header {
+    background: linear-gradient(135deg, var(--skin-primary) 0%, var(--skin-primary-light) 100%);
+    color: #fff;
+    border-radius: 0 0 20px 20px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.10);
+    padding: 15px;
+    transition: background 0.3s ease;
+}
+
+.bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: #ffffff;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.06);
+    border-radius: 20px 20px 0 0;
+    padding: 15px;
+    z-index: 1000;
+}
+
+.btn-nav {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #9a9aa5;
+    font-size: 0.8rem;
+    text-decoration: none;
+    transition: color 0.25s ease;
+}
+
+    .btn-nav.active {
+        color: var(--skin-primary);
+    }
+
+    .btn-nav i {
+        font-size: 1.4rem;
+        margin-bottom: 5px;
+    }
+
+
+/* ==================================================================
+   四、通用卡片
+   ================================================================== */
+
+/* 基础卡片：白底 + 圆角 + 柔和阴影 */
+.skin-card {
+    background: var(--skin-bg);
+    border-radius: var(--skin-radius-xl);
+    box-shadow: var(--skin-shadow-md);
+    padding: 18px 16px;
+    margin-bottom: 14px;
+    transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+/* 顶部装饰条卡片：顶部 3px 渐变条 */
+.skin-card-accent {
+    position: relative;
+    overflow: hidden;
+}
+
+    .skin-card-accent::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, var(--skin-primary) 0%, var(--skin-primary-light) 45%, var(--skin-accent) 100%);
+    }
+
+/* 左侧书签装饰线卡片 */
+.skin-card-bookmark {
+    position: relative;
+    padding-left: 20px;
+}
+
+    .skin-card-bookmark::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 24px;
+        bottom: 24px;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: linear-gradient(180deg, var(--skin-primary-light) 0%, var(--skin-accent) 100%);
+        opacity: 0.55;
+    }
+
+/* 区块标题 */
+.skin-section-title {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--skin-ink);
+    letter-spacing: 0.2px;
+    margin-bottom: 14px;
+}
+
+/* 图标小方块（标题前） */
+.skin-icon-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 10px;
+    background: var(--skin-primary-soft);
+    color: var(--skin-primary);
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
+
+/* ==================================================================
+   五、通用按钮
+   ================================================================== */
+
+.skin-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: none;
+    border-radius: var(--skin-radius-lg);
+    padding: 14px 20px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    cursor: pointer;
+    transition: all 0.22s ease;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+}
+
+    .skin-btn:active {
+        transform: scale(0.98);
+    }
+
+.skin-btn-primary {
+    color: #fff;
+    background: linear-gradient(135deg, var(--skin-primary) 0%, var(--skin-primary-light) 100%);
+    box-shadow: var(--skin-shadow-primary);
+}
+
+    .skin-btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 22px color-mix(in srgb, var(--skin-primary) 40%, transparent);
+    }
+
+.skin-btn-accent {
+    color: #fff;
+    background: linear-gradient(135deg, var(--skin-accent) 0%, color-mix(in srgb, var(--skin-accent) 70%, #fff) 100%);
+    box-shadow: var(--skin-shadow-accent);
+}
+
+.skin-btn-success {
+    color: #fff;
+    background: linear-gradient(135deg, var(--skin-mint) 0%, var(--skin-mint-light) 100%);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--skin-mint) 30%, transparent);
+}
+
+.skin-btn-ghost {
+    color: var(--skin-ink-light);
+    background: #fff;
+    box-shadow: var(--skin-shadow-sm);
+}
+
+    .skin-btn-ghost:hover {
+        color: var(--skin-primary);
+        background: var(--skin-primary-soft);
+    }
+
+/* 圆形图标按钮 */
+.skin-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 50%;
+    background: var(--skin-primary-soft);
+    color: var(--skin-primary);
+    cursor: pointer;
+    transition: all 0.25s ease;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+}
+
+    .skin-icon-btn:hover {
+        background: color-mix(in srgb, var(--skin-primary) 18%, transparent);
+    }
+
+    .skin-icon-btn:active {
+        transform: scale(0.94);
+    }
+
+
+/* ==================================================================
+   六、通用输入框
+   ================================================================== */
+
+.skin-input,
+.skin-select,
+.skin-textarea {
+    width: 100%;
+    border: 1.5px solid var(--skin-line);
+    background: var(--skin-bg-soft);
+    border-radius: var(--skin-radius-md);
+    padding: 12px 14px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--skin-ink);
+    outline: none;
+    transition: all 0.22s ease;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+    .skin-input:focus,
+    .skin-select:focus,
+    .skin-textarea:focus {
+        background: #fff;
+        border-color: var(--skin-primary-light);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--skin-primary) 10%, transparent);
+    }
+
+    .skin-input::placeholder,
+    .skin-textarea::placeholder {
+        color: var(--skin-ink-mute);
+        font-weight: 500;
+    }
+
+.skin-select {
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23b8b3c9'%3E%3Cpath d='M8 11L3 6h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    background-size: 14px;
+    padding-right: 36px;
+    cursor: pointer;
+}
+
+/* 带图标的输入框外壳 */
+.skin-input-wrap {
+    display: flex;
+    align-items: center;
+    background: #fff;
+    border-radius: var(--skin-radius-xl);
+    padding: 6px 6px 6px 18px;
+    box-shadow: var(--skin-shadow-md);
+    transition: box-shadow 0.28s ease, transform 0.28s ease;
+}
+
+    .skin-input-wrap:focus-within {
+        box-shadow: var(--skin-shadow-lg), 0 0 0 4px color-mix(in srgb, var(--skin-primary) 10%, transparent);
+        transform: translateY(-1px);
+    }
+
+    .skin-input-wrap .skin-input {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        background: transparent;
+        box-shadow: none;
+        padding: 14px 0;
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+        .skin-input-wrap .skin-input:focus {
+            box-shadow: none;
+        }
+
+
+/* ==================================================================
+   七、通用 Tab 切换
+   ================================================================== */
+
+.skin-tab-group {
+    position: relative;
+    display: flex;
+    background: #f6f4fb;
+    border-radius: var(--skin-radius-md);
+    padding: 4px;
+    gap: 0;
+}
+
+.skin-tab-slider {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    border-radius: var(--skin-radius-sm);
+    background: #ffffff;
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--skin-primary) 15%, transparent);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    will-change: transform;
+    z-index: 1;
+}
+
+.skin-tab {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    border: none;
+    background: transparent;
+    padding: 10px 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--skin-ink-light);
+    border-radius: var(--skin-radius-sm);
+    cursor: pointer;
+    transition: color 0.25s ease;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+    text-align: center;
+    white-space: nowrap;
+}
+
+    .skin-tab.active {
+        color: var(--skin-primary);
+    }
+
+
+/* ==================================================================
+   八、通用徽章 / 标签
+   ================================================================== */
+
+.skin-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 10px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+}
+
+.skin-badge-primary {
+    color: var(--skin-primary);
+    background: var(--skin-primary-soft);
+}
+
+.skin-badge-accent {
+    color: var(--skin-accent-deep);
+    background: var(--skin-accent-soft);
+}
+
+.skin-badge-success {
+    color: var(--skin-mint);
+    background: var(--skin-mint-soft);
+}
+
+
+/* ==================================================================
+   九、通用空态
+   ================================================================== */
+
+.skin-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 20px;
+}
+
+.skin-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--skin-primary-soft) 0%, var(--skin-accent-soft) 100%);
+    color: var(--skin-primary-light);
+    font-size: 26px;
+    margin-bottom: 14px;
+}
+
+.skin-empty-text {
+    margin: 0;
+    font-size: 13px;
+    color: var(--skin-ink-mute);
+    font-weight: 500;
+}
+
+
+/* ==================================================================
+   十、实用工具类
+   ================================================================== */
+
+.skin-text-mute {
+    color: var(--skin-ink-mute);
+}
+
+.skin-text-light {
+    color: var(--skin-ink-light);
+}
+
+.skin-money {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum';
+}
+
+/* 主题切换时的过渡（可选，关掉会更快但切换时略显生硬） */
+.skin-transition-on,
+.skin-transition-on * {
+    transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease !important;
+}
